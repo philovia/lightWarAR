@@ -3,18 +3,50 @@ const fs = require("fs");
 const http = require("http");
 const express = require("express");
 const WebSocket = require("ws");
+const db = require("./db");
 
 const PORT = Number(process.env.PORT) || 8080;
 const MAX_ROOMS = 200;
 const MAX_PLAYERS_PER_ROOM = 6;
 const MAX_MESSAGE_BYTES = 4096;
+const MATCH_DURATION_SEC = Number(process.env.MATCH_DURATION_SEC) || 180;
 
 const GUN_SPECS = {
-  rifle: { cooldownMs: 140, damage: 25, shieldDamage: 10, scoreHit: 15 },
-  scatter: { cooldownMs: 520, damage: 30, shieldDamage: 12, scoreHit: 20 },
-  carbine: { cooldownMs: 90, damage: 14, shieldDamage: 6, scoreHit: 10 },
-  arc: { cooldownMs: 380, damage: 35, shieldDamage: 18, scoreHit: 25 },
+  rifle: {
+    cooldownMs: 140,
+    damage: 25,
+    shieldDamage: 10,
+    scoreHit: 15,
+    hitRadius: 0.28,
+    maxRange: 14,
+  },
+  scatter: {
+    cooldownMs: 520,
+    damage: 30,
+    shieldDamage: 12,
+    scoreHit: 20,
+    hitRadius: 0.36,
+    maxRange: 8,
+  },
+  carbine: {
+    cooldownMs: 90,
+    damage: 14,
+    shieldDamage: 6,
+    scoreHit: 10,
+    hitRadius: 0.25,
+    maxRange: 12,
+  },
+  arc: {
+    cooldownMs: 380,
+    damage: 35,
+    shieldDamage: 18,
+    scoreHit: 25,
+    hitRadius: 0.33,
+    maxRange: 13,
+  },
 };
+
+const GAME_MODES = new Set(["solo-training", "ffa", "team-battle", "survival"]);
 
 const app = express();
 const publicDir = path.join(__dirname, "public");
@@ -39,7 +71,13 @@ app.get("/health", (req, res) => {
     game: "light-wars-ar",
     rooms: rooms.size,
     players: totalPlayers,
+    dbEnabled: db.isDbEnabled(),
   });
+});
+
+app.get("/api/leaderboard", async (req, res) => {
+  const rows = await db.getLeaderboard(10);
+  res.json({ ok: true, leaderboard: rows });
 });
 
 if (fs.existsSync(publicDir)) {
@@ -73,13 +111,21 @@ function sanitizeName(name) {
   return clean || "Ranger";
 }
 
-function sanitizeMode(mode) {
+function sanitizeTrackingMode(mode) {
   if (mode === "webxr-ar") return "webxr-ar";
   if (mode === "radar") return "radar";
   return "gyro-fallback";
 }
 
-function sanitizeTeam(team) {
+function sanitizeGameMode(mode) {
+  if (GAME_MODES.has(mode)) return mode;
+  return "ffa";
+}
+
+function sanitizeTeam(team, gameMode) {
+  if (gameMode === "team-battle") {
+    return team === "BRAVO" ? "BRAVO" : "ALPHA";
+  }
   if (team === "ALPHA" || team === "BRAVO") return team;
   return "FFA";
 }
@@ -89,6 +135,13 @@ function sanitizeGun(gun) {
     return gun;
   }
   return "rifle";
+}
+
+function angleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
 }
 
 function broadcastToRoom(roomCode, payloadObj, excludeId = null) {
@@ -102,6 +155,99 @@ function broadcastToRoom(roomCode, payloadObj, excludeId = null) {
   }
 }
 
+function createAiWave(waveNum, count = 3) {
+  const targets = [];
+  for (let i = 0; i < count; i++) {
+    targets.push({
+      id: `ai_w${waveNum}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+      yaw: (Math.random() - 0.5) * 1.6,
+      pitch: -0.08 + Math.random() * 0.34,
+      z: 3.0 + Math.random() * 2.2,
+      hp: 40 + waveNum * 12,
+      maxHp: 40 + waveNum * 12,
+      kind: waveNum % 3 === 0 && i === 0 ? "structure" : "drone",
+    });
+  }
+  return targets;
+}
+
+function ensureRoomMatchState(room, code, gameMode) {
+  if (!room.match) {
+    room.match = {
+      gameMode,
+      startedAt: Date.now(),
+      durationSec: MATCH_DURATION_SEC,
+      teamScores: { ALPHA: 0, BRAVO: 0 },
+      wave: 1,
+      wavesCleared: 0,
+      aiTargets:
+        gameMode === "solo-training" || gameMode === "survival"
+          ? createAiWave(1, gameMode === "solo-training" ? 3 : 4)
+          : [],
+      finished: false,
+    };
+  }
+  return room.match;
+}
+
+function serializeRoster(room) {
+  return Array.from(room.players.values()).map((p) => ({
+    id: p.id,
+    name: p.name,
+    team: p.team,
+    hp: p.hp,
+    shield: p.shield,
+    score: p.score,
+    kills: p.kills,
+    deaths: p.deaths,
+    gun: p.gun,
+    isHost: room.hostId === p.id,
+  }));
+}
+
+async function finishRoomMatch(code, room, winningTeam = null) {
+  if (!room.match || room.match.finished) return;
+  room.match.finished = true;
+
+  const durationSec = Math.round((Date.now() - room.match.startedAt) / 1000);
+  const participants = Array.from(room.players.values()).map((p) => ({
+    id: p.id,
+    name: p.name,
+    team: p.team,
+    gun: p.gun,
+    score: p.score,
+    kills: p.kills,
+    deaths: p.deaths,
+    shots: p.shots,
+    hits: p.hits,
+    won:
+      room.match.gameMode === "team-battle"
+        ? p.team === winningTeam
+        : p.score > 0 &&
+          p.score ===
+            Math.max(...Array.from(room.players.values()).map((x) => x.score)),
+  }));
+
+  broadcastToRoom(code, {
+    type: "match_end",
+    room: code,
+    gameMode: room.match.gameMode,
+    winningTeam,
+    wavesCleared: room.match.wavesCleared,
+    durationSec,
+    roster: participants,
+  });
+
+  await db.recordMatchResult({
+    roomCode: code,
+    gameMode: room.match.gameMode,
+    winningTeam,
+    wavesCleared: room.match.wavesCleared,
+    durationSec,
+    players: participants,
+  });
+}
+
 function leaveCurrentRoom(ws) {
   const roomCode = ws.roomCode;
   const clientId = ws.clientId;
@@ -112,8 +258,7 @@ function leaveCurrentRoom(ws) {
   room.players.delete(clientId);
 
   if (room.hostId === clientId) {
-    const nextHost = room.players.keys().next().value || null;
-    room.hostId = nextHost;
+    room.hostId = room.players.keys().next().value || null;
   }
 
   if (room.players.size === 0) {
@@ -125,6 +270,7 @@ function leaveCurrentRoom(ws) {
       name: leavingPlayer ? leavingPlayer.name : "Ranger",
       hostId: room.hostId,
       playerCount: room.players.size,
+      roster: serializeRoster(room),
     });
     broadcastToRoom(roomCode, {
       type: "ROOM_INFO",
@@ -142,7 +288,7 @@ wss.on("connection", (ws) => {
   ws.roomCode = null;
   ws.playerName = "Ranger";
 
-  ws.on("message", (raw) => {
+  ws.on("message", async (raw) => {
     let msg;
     try {
       msg = JSON.parse(raw.toString());
@@ -150,6 +296,16 @@ wss.on("connection", (ws) => {
       return;
     }
     if (!msg || typeof msg.type !== "string") return;
+
+    if (msg.type === "profile_request") {
+      const name = sanitizeName(msg.name);
+      const profile = await db.upsertPlayerProfile(name, sanitizeGun(msg.gun));
+      const leaderboard = await db.getLeaderboard(10);
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "profile_data", profile, leaderboard }));
+      }
+      return;
+    }
 
     if (msg.type === "join" || msg.type === "JOIN") {
       const code = sanitizeRoom(msg.room);
@@ -176,7 +332,11 @@ wss.on("connection", (ws) => {
       leaveCurrentRoom(ws);
 
       if (!rooms.has(code)) {
-        rooms.set(code, { hostId: ws.clientId, players: new Map() });
+        rooms.set(code, {
+          hostId: ws.clientId,
+          players: new Map(),
+          match: null,
+        });
       }
       const room = rooms.get(code);
 
@@ -192,6 +352,9 @@ wss.on("connection", (ws) => {
 
       const pData =
         msg.player && typeof msg.player === "object" ? msg.player : msg;
+      const gameMode = sanitizeGameMode(pData.gameMode || msg.gameMode);
+      const match = ensureRoomMatchState(room, code, gameMode);
+
       ws.playerName = sanitizeName(pData.name || msg.name || "Ranger");
       ws.roomCode = code;
 
@@ -199,14 +362,17 @@ wss.on("connection", (ws) => {
         ws,
         id: ws.clientId,
         name: ws.playerName,
-        team: sanitizeTeam(pData.team),
-        mode: sanitizeMode(pData.mode),
+        team: sanitizeTeam(pData.team, match.gameMode),
+        mode: sanitizeTrackingMode(pData.mode),
         gun: sanitizeGun(pData.gun || msg.gun),
         hp: 100,
         maxHp: 100,
         shield: false,
         score: 0,
         kills: 0,
+        deaths: 0,
+        shots: 0,
+        hits: 0,
         yaw: 0,
         pitch: 0,
         color:
@@ -245,6 +411,14 @@ wss.on("connection", (ws) => {
           hostId: room.hostId,
           playerCount: room.players.size,
           peers,
+          roster: serializeRoster(room),
+          match: {
+            gameMode: match.gameMode,
+            wave: match.wave,
+            wavesCleared: match.wavesCleared,
+            teamScores: match.teamScores,
+            aiTargets: match.aiTargets,
+          },
         })
       );
 
@@ -262,6 +436,7 @@ wss.on("connection", (ws) => {
           color: playerRecord.color,
           hostId: room.hostId,
           playerCount: room.players.size,
+          roster: serializeRoster(room),
         },
         ws.clientId
       );
@@ -280,23 +455,57 @@ wss.on("connection", (ws) => {
     const self = room.players.get(ws.clientId);
     if (!self) return;
 
+    if (msg.type === "mode_select" && room.hostId === ws.clientId) {
+      const nextMode = sanitizeGameMode(msg.gameMode);
+      room.match = {
+        gameMode: nextMode,
+        startedAt: Date.now(),
+        durationSec: MATCH_DURATION_SEC,
+        teamScores: { ALPHA: 0, BRAVO: 0 },
+        wave: 1,
+        wavesCleared: 0,
+        aiTargets:
+          nextMode === "solo-training" || nextMode === "survival"
+            ? createAiWave(1, nextMode === "solo-training" ? 3 : 4)
+            : [],
+        finished: false,
+      };
+      for (const p of room.players.values()) {
+        p.hp = p.maxHp;
+        p.score = 0;
+        p.kills = 0;
+        p.deaths = 0;
+        p.shots = 0;
+        p.hits = 0;
+        p.team = sanitizeTeam(p.team, nextMode);
+      }
+      broadcastToRoom(ws.roomCode, {
+        type: "mode_state",
+        gameMode: nextMode,
+        wave: 1,
+        wavesCleared: 0,
+        teamScores: room.match.teamScores,
+        aiTargets: room.match.aiTargets,
+        roster: serializeRoster(room),
+      });
+      return;
+    }
+
     if (msg.type === "state" || msg.type === "STATE" || msg.type === "aim") {
       const pData =
         msg.player && typeof msg.player === "object" ? msg.player : msg;
-      self.yaw = Number.isFinite(Number(pData.yaw))
-        ? Number(pData.yaw)
+      const yaw = Number(pData.yaw);
+      const pitch = Number(pData.pitch);
+      self.yaw = Number.isFinite(yaw)
+        ? Math.max(-Math.PI * 2, Math.min(Math.PI * 2, yaw))
         : self.yaw;
-      self.pitch = Number.isFinite(Number(pData.pitch))
-        ? Number(pData.pitch)
+      self.pitch = Number.isFinite(pitch)
+        ? Math.max(-1.2, Math.min(1.2, pitch))
         : self.pitch;
       self.shield = Boolean(pData.shield);
-      self.mode = sanitizeMode(pData.mode || self.mode);
-      self.team = sanitizeTeam(pData.team || self.team);
+      self.mode = sanitizeTrackingMode(pData.mode || self.mode);
       if (pData.gun || msg.gun) {
         self.gun = sanitizeGun(pData.gun || msg.gun);
-      }
-      if (typeof pData.color === "string" && pData.color) {
-        self.color = pData.color.slice(0, 12);
       }
 
       broadcastToRoom(
@@ -325,6 +534,9 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "shoot" || msg.type === "hit") {
+      const match = ensureRoomMatchState(room, ws.roomCode, "ffa");
+      if (match.finished) return;
+
       const gun = sanitizeGun(msg.gun || self.gun);
       self.gun = gun;
       const spec = GUN_SPECS[gun];
@@ -332,9 +544,14 @@ wss.on("connection", (ws) => {
       const now = Date.now();
       if (now - self.lastShotAt < spec.cooldownMs) return;
       self.lastShotAt = now;
+      self.shots += 1;
 
-      const targetId = typeof msg.targetId === "string" ? msg.targetId : null;
-      const target = targetId ? room.players.get(targetId) : null;
+      const shotYaw = Number.isFinite(Number(msg.yaw))
+        ? Number(msg.yaw)
+        : self.yaw;
+      const shotPitch = Number.isFinite(Number(msg.pitch))
+        ? Number(msg.pitch)
+        : self.pitch;
 
       broadcastToRoom(
         ws.roomCode,
@@ -344,26 +561,99 @@ wss.on("connection", (ws) => {
           shooterName: self.name,
           team: self.team,
           gun,
-          yaw: Number(msg.yaw) || self.yaw,
-          pitch: Number(msg.pitch) || self.pitch,
-          targetId: target ? targetId : null,
+          yaw: shotYaw,
+          pitch: shotPitch,
         },
         ws.clientId
       );
 
-      if (!target || targetId === ws.clientId) return;
-      if (self.team !== "FFA" && self.team === target.team) return;
+      if (typeof msg.targetId === "string" && msg.targetId.startsWith("ai_")) {
+        const idx = match.aiTargets.findIndex((t) => t.id === msg.targetId);
+        if (idx !== -1) {
+          const ai = match.aiTargets[idx];
+          const angularError = Math.hypot(
+            angleDiff(ai.yaw, shotYaw),
+            ai.pitch - shotPitch
+          );
+          if (angularError <= spec.hitRadius + 0.14) {
+            ai.hp -= spec.damage;
+            self.hits += 1;
+            self.score += spec.scoreHit;
+            let destroyed = false;
+            if (ai.hp <= 0) {
+              destroyed = true;
+              self.kills += 1;
+              self.score += 50;
+              match.aiTargets.splice(idx, 1);
+              if (match.aiTargets.length === 0) {
+                match.wavesCleared += 1;
+                match.wave += 1;
+                match.aiTargets = createAiWave(
+                  match.wave,
+                  match.gameMode === "solo-training"
+                    ? 3
+                    : Math.min(6, 3 + match.wave)
+                );
+              }
+            }
+            const payload = {
+              type: "ai_hit",
+              shooterId: ws.clientId,
+              targetId: ai.id,
+              destroyed,
+              score: self.score,
+              kills: self.kills,
+              wave: match.wave,
+              wavesCleared: match.wavesCleared,
+              aiTargets: match.aiTargets,
+            };
+            if (ws.readyState === WebSocket.OPEN)
+              ws.send(JSON.stringify(payload));
+            broadcastToRoom(ws.roomCode, payload, ws.clientId);
+          }
+        }
+        return;
+      }
 
-      const damage = target.shield ? spec.shieldDamage : spec.damage;
-      target.hp = Math.max(0, target.hp - damage);
+      let verifiedTarget = null;
+      let bestError = spec.hitRadius + 0.12;
+      for (const [peerId, candidate] of room.players.entries()) {
+        if (peerId === ws.clientId) continue;
+        if (match.gameMode === "team-battle" && self.team === candidate.team)
+          continue;
+        const errDist = Math.hypot(
+          angleDiff(candidate.yaw, shotYaw),
+          candidate.pitch - shotPitch
+        );
+        if (errDist <= bestError) {
+          bestError = errDist;
+          verifiedTarget = candidate;
+        }
+      }
+
+      if (!verifiedTarget) return;
+
+      self.hits += 1;
+      const damage = verifiedTarget.shield ? spec.shieldDamage : spec.damage;
+      verifiedTarget.hp = Math.max(0, verifiedTarget.hp - damage);
       let eliminated = false;
 
-      if (target.hp === 0) {
+      if (verifiedTarget.hp === 0) {
+        eliminated = true;
         self.kills += 1;
         self.score += 100;
-        target.hp = target.maxHp;
-        target.shield = false;
-        eliminated = true;
+        verifiedTarget.deaths += 1;
+        verifiedTarget.hp = verifiedTarget.maxHp;
+        verifiedTarget.shield = false;
+
+        if (match.gameMode === "team-battle") {
+          match.teamScores[self.team] = (match.teamScores[self.team] || 0) + 1;
+          if (match.teamScores[self.team] >= 15) {
+            finishRoomMatch(ws.roomCode, room, self.team);
+          }
+        } else if (self.kills >= 15 && room.players.size > 1) {
+          finishRoomMatch(ws.roomCode, room, null);
+        }
       } else {
         self.score += spec.scoreHit;
       }
@@ -373,14 +663,15 @@ wss.on("connection", (ws) => {
         shooterId: ws.clientId,
         shooterName: self.name,
         gun,
-        targetId: target.id,
-        targetName: target.name,
+        targetId: verifiedTarget.id,
+        targetName: verifiedTarget.name,
         damage,
-        hp: target.hp,
-        shield: target.shield,
+        hp: verifiedTarget.hp,
+        shield: verifiedTarget.shield,
         score: self.score,
         kills: self.kills,
         eliminated,
+        teamScores: match.teamScores,
       });
     }
   });
@@ -389,6 +680,32 @@ wss.on("connection", (ws) => {
   ws.on("error", () => leaveCurrentRoom(ws));
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Light Wars AR multiplayer server listening on 0.0.0.0:${PORT}`);
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of rooms.entries()) {
+    if (!room.match || room.match.finished || room.players.size === 0) continue;
+    if (
+      room.match.gameMode === "solo-training" ||
+      room.match.gameMode === "survival"
+    )
+      continue;
+    const elapsedSec = (now - room.match.startedAt) / 1000;
+    if (elapsedSec >= room.match.durationSec) {
+      const winner =
+        room.match.teamScores.ALPHA === room.match.teamScores.BRAVO
+          ? null
+          : room.match.teamScores.ALPHA > room.match.teamScores.BRAVO
+          ? "ALPHA"
+          : "BRAVO";
+      finishRoomMatch(code, room, winner);
+    }
+  }
+}, 5000);
+
+initDb().finally(() => {
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(
+      `Light Wars AR multiplayer server listening on 0.0.0.0:${PORT}`
+    );
+  });
 });

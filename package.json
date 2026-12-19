@@ -1,13 +1,16 @@
 {
   "name": "light-wars-ar-multiplayer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "db:migrate": "node scripts/migrate.js"
   },
   "dependencies": {
     "express": "^4.21.2",
+    "pg": "^8.13.3",
+    "three": "^0.170.0",
     "ws": "^8.18.0"
   },
   "engines": {
