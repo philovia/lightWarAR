@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Light Wars AR — Multiplayer</title>
+    <title>Light Wars AR — 3D POV Multiplayer</title>
     <style>
       :root {
         --bg: #050914;
@@ -416,8 +416,8 @@
       <div class="card">
         <h2 style="margin: 0 0 4px">Light Wars AR</h2>
         <p class="muted">
-          Landscape-locked multiplayer tracer combat. Auto-detects Android WebXR
-          AR and falls back to rear camera + gyro/touch on iPhone.
+          First-person 3D POV viewmodel, non-laser tracer projectiles, and
+          synthesized ballistic audio.
         </p>
         <div class="grid-2">
           <div>
@@ -479,8 +479,9 @@
             damage: 25,
             hitRadius: 0.22,
             color: "#38bdf8",
-            trailLen: 46,
-            speed: 0.085,
+            speed: 0.095,
+            recoilKick: 22,
+            recoilPitch: 0.09,
             style: "bolt",
           },
           scatter: {
@@ -489,14 +490,15 @@
             mag: 6,
             reloadMs: 1350,
             cooldownMs: 620,
-            pellets: 5,
-            spreadYaw: 0.14,
-            spreadPitch: 0.08,
+            pellets: 6,
+            spreadYaw: 0.15,
+            spreadPitch: 0.085,
             damage: 12,
             hitRadius: 0.25,
             color: "#fbbf24",
-            trailLen: 26,
-            speed: 0.072,
+            speed: 0.082,
+            recoilKick: 46,
+            recoilPitch: 0.21,
             style: "pellet",
           },
           carbine: {
@@ -511,8 +513,9 @@
             damage: 14,
             hitRadius: 0.21,
             color: "#34d399",
-            trailLen: 34,
-            speed: 0.098,
+            speed: 0.112,
+            recoilKick: 14,
+            recoilPitch: 0.055,
             style: "bolt",
           },
           arc: {
@@ -527,8 +530,9 @@
             damage: 35,
             hitRadius: 0.27,
             color: "#c084fc",
-            trailLen: 54,
-            speed: 0.068,
+            speed: 0.076,
+            recoilKick: 32,
+            recoilPitch: 0.14,
             style: "arc",
           },
         };
@@ -562,15 +566,17 @@
           yaw: 0,
           pitch: 0,
           yawOffset: 0,
-          flash: 0,
           isLandscape: true,
           lastShotAt: 0,
+          kick: 0,
+          kickPitch: 0,
+          muzzleFlash: 0,
           peers: new Map(),
           projectiles: [],
           sparks: [],
           drones: [
-            { id: "d1", yaw: -0.5, pitch: 0.04, hp: 50 },
-            { id: "d2", yaw: 0.5, pitch: -0.05, hp: 50 },
+            { id: "d1", yaw: -0.5, pitch: 0.04, z: 3.4, hp: 50 },
+            { id: "d2", yaw: 0.5, pitch: -0.05, z: 4.0, hp: 50 },
           ],
         };
 
@@ -579,9 +585,10 @@
         let drag = null;
         let lastAimSent = 0;
 
-        /* --- Synthesized Web Audio (unlocked on first tap, per-gun profile) --- */
+        /* --- Synthesized Ballistic Web Audio (no external MP3s) --- */
         let audioCtx = null;
         let noiseBuffer = null;
+        let tailBuffer = null;
 
         function unlockAudio() {
           if (!audioCtx) {
@@ -594,84 +601,104 @@
             audioCtx.resume().catch(() => {});
           }
           if (!noiseBuffer && audioCtx) {
-            const len = Math.floor(audioCtx.sampleRate * 0.4);
-            noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-            const data = noiseBuffer.getChannelData(0);
-            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            const sr = audioCtx.sampleRate;
+            noiseBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.65), sr);
+            const nd = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+            // Short outdoor/arena echo tail impulse
+            tailBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.35), sr);
+            const td = tailBuffer.getChannelData(0);
+            for (let i = 0; i < td.length; i++) {
+              const env = Math.pow(1 - i / td.length, 2.4);
+              td[i] =
+                (Math.random() * 2 - 1) * env * (i % 97 === 0 ? 1.5 : 0.45);
+            }
           }
           return audioCtx;
         }
 
-        function playGunSound(gunKey) {
+        function playRealGunSound(gunKey) {
           const ctxAudio = unlockAudio();
           if (!ctxAudio) return;
           const now = ctxAudio.currentTime;
 
-          if (gunKey === "rifle") {
-            const osc = ctxAudio.createOscillator();
-            const gain = ctxAudio.createGain();
-            osc.type = "triangle";
-            osc.frequency.setValueAtTime(620, now);
-            osc.frequency.exponentialRampToValueAtTime(125, now + 0.13);
-            gain.gain.setValueAtTime(0.22, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-            osc.connect(gain).connect(ctxAudio.destination);
-            osc.start(now);
-            osc.stop(now + 0.15);
-          } else if (gunKey === "scatter") {
-            const noise = ctxAudio.createBufferSource();
-            noise.buffer = noiseBuffer;
-            const filter = ctxAudio.createBiquadFilter();
-            filter.type = "lowpass";
-            filter.frequency.setValueAtTime(1800, now);
-            filter.frequency.exponentialRampToValueAtTime(190, now + 0.28);
-            const gain = ctxAudio.createGain();
-            gain.gain.setValueAtTime(0.42, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
-            noise.connect(filter).connect(gain).connect(ctxAudio.destination);
-            noise.start(now);
+          const addTail = (gainAmt, cutoff) => {
+            if (!tailBuffer) return;
+            const src = ctxAudio.createBufferSource();
+            src.buffer = tailBuffer;
+            const lp = ctxAudio.createBiquadFilter();
+            lp.type = "lowpass";
+            lp.frequency.setValueAtTime(cutoff, now);
+            const g = ctxAudio.createGain();
+            g.gain.setValueAtTime(gainAmt, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+            src.connect(lp).connect(g).connect(ctxAudio.destination);
+            src.start(now);
+          };
 
-            const thump = ctxAudio.createOscillator();
-            const thumpGain = ctxAudio.createGain();
-            thump.type = "sine";
-            thump.frequency.setValueAtTime(150, now);
-            thump.frequency.exponentialRampToValueAtTime(42, now + 0.2);
-            thumpGain.gain.setValueAtTime(0.32, now);
-            thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-            thump.connect(thumpGain).connect(ctxAudio.destination);
-            thump.start(now);
-            thump.stop(now + 0.22);
+          const addBlast = (duration, startFreq, endFreq, q, peakGain) => {
+            const src = ctxAudio.createBufferSource();
+            src.buffer = noiseBuffer;
+            const bp = ctxAudio.createBiquadFilter();
+            bp.type = "bandpass";
+            bp.Q.setValueAtTime(q, now);
+            bp.frequency.setValueAtTime(startFreq, now);
+            bp.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+            const g = ctxAudio.createGain();
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(peakGain, now + 0.004);
+            g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            src.connect(bp).connect(g).connect(ctxAudio.destination);
+            src.start(now);
+            src.stop(now + duration + 0.02);
+          };
+
+          const addSubPunch = (duration, startHz, endHz, peakGain) => {
+            const osc = ctxAudio.createOscillator();
+            const g = ctxAudio.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(startHz, now);
+            osc.frequency.exponentialRampToValueAtTime(endHz, now + duration);
+            g.gain.setValueAtTime(peakGain, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(g).connect(ctxAudio.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+          };
+
+          if (gunKey === "rifle") {
+            // Crisp assault-rifle crack + chamber thump + tail
+            addBlast(0.16, 2800, 420, 0.9, 0.55);
+            addBlast(0.05, 5400, 1900, 2.2, 0.32);
+            addSubPunch(0.12, 175, 48, 0.35);
+            addTail(0.12, 1500);
+          } else if (gunKey === "scatter") {
+            // Heavy 12-gauge boom + deep chest thump + long echo
+            addBlast(0.32, 1650, 180, 0.65, 0.82);
+            addBlast(0.09, 3900, 950, 1.5, 0.36);
+            addSubPunch(0.26, 130, 32, 0.62);
+            addTail(0.22, 980);
           } else if (gunKey === "carbine") {
-            const osc = ctxAudio.createOscillator();
-            const gain = ctxAudio.createGain();
-            osc.type = "sawtooth";
-            osc.frequency.setValueAtTime(840, now);
-            osc.frequency.exponentialRampToValueAtTime(220, now + 0.075);
-            gain.gain.setValueAtTime(0.14, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-            osc.connect(gain).connect(ctxAudio.destination);
-            osc.start(now);
-            osc.stop(now + 0.085);
+            // Snappy PDW/carbine pop + bolt click
+            addBlast(0.11, 3400, 680, 1.1, 0.42);
+            addSubPunch(0.08, 210, 68, 0.24);
+            addTail(0.08, 2100);
           } else if (gunKey === "arc") {
-            const osc = ctxAudio.createOscillator();
-            const lfo = ctxAudio.createOscillator();
-            const lfoGain = ctxAudio.createGain();
-            const gain = ctxAudio.createGain();
-            osc.type = "square";
-            osc.frequency.setValueAtTime(360, now);
-            osc.frequency.exponentialRampToValueAtTime(920, now + 0.09);
-            osc.frequency.exponentialRampToValueAtTime(180, now + 0.24);
-            lfo.type = "sine";
-            lfo.frequency.setValueAtTime(48, now);
-            lfoGain.gain.setValueAtTime(180, now);
-            gain.gain.setValueAtTime(0.18, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-            lfo.connect(lfoGain).connect(osc.frequency);
-            osc.connect(gain).connect(ctxAudio.destination);
-            lfo.start(now);
-            osc.start(now);
-            lfo.stop(now + 0.26);
-            osc.stop(now + 0.26);
+            // High-voltage rail/arc discharge + crackle
+            addBlast(0.24, 4800, 820, 1.8, 0.45);
+            addSubPunch(0.2, 240, 52, 0.42);
+            const zap = ctxAudio.createOscillator();
+            const zg = ctxAudio.createGain();
+            zap.type = "sawtooth";
+            zap.frequency.setValueAtTime(1180, now);
+            zap.frequency.exponentialRampToValueAtTime(140, now + 0.19);
+            zg.gain.setValueAtTime(0.16, now);
+            zg.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            zap.connect(zg).connect(ctxAudio.destination);
+            zap.start(now);
+            zap.stop(now + 0.21);
+            addTail(0.15, 2400);
           }
         }
 
@@ -679,40 +706,42 @@
           const ctxAudio = unlockAudio();
           if (!ctxAudio) return;
           const now = ctxAudio.currentTime;
-          const osc = ctxAudio.createOscillator();
-          const gain = ctxAudio.createGain();
-          const base =
+          const freqs =
             gunKey === "scatter"
-              ? 210
+              ? [190, 290]
               : gunKey === "arc"
-              ? 540
-              : gunKey === "carbine"
-              ? 460
-              : 340;
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(base, now);
-          osc.frequency.exponentialRampToValueAtTime(base * 1.35, now + 0.06);
-          gain.gain.setValueAtTime(0.09, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-          osc.connect(gain).connect(ctxAudio.destination);
-          osc.start(now);
-          osc.stop(now + 0.075);
+              ? [520, 880]
+              : [360, 620];
+          freqs.forEach((f, i) => {
+            const osc = ctxAudio.createOscillator();
+            const g = ctxAudio.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(f, now + i * 0.055);
+            g.gain.setValueAtTime(0.12, now + i * 0.055);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.05);
+            osc.connect(g).connect(ctxAudio.destination);
+            osc.start(now + i * 0.055);
+            osc.stop(now + i * 0.055 + 0.06);
+          });
         }
 
         function playReloadSound() {
           const ctxAudio = unlockAudio();
           if (!ctxAudio) return;
           const now = ctxAudio.currentTime;
-          [0, 0.14].forEach((offset, idx) => {
-            const osc = ctxAudio.createOscillator();
-            const gain = ctxAudio.createGain();
-            osc.type = "square";
-            osc.frequency.setValueAtTime(idx === 0 ? 280 : 420, now + offset);
-            gain.gain.setValueAtTime(0.08, now + offset);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.06);
-            osc.connect(gain).connect(ctxAudio.destination);
-            osc.start(now + offset);
-            osc.stop(now + offset + 0.065);
+          [0, 0.22, 0.42].forEach((offset, idx) => {
+            const src = ctxAudio.createBufferSource();
+            src.buffer = noiseBuffer;
+            const bp = ctxAudio.createBiquadFilter();
+            bp.type = "bandpass";
+            bp.frequency.setValueAtTime(idx === 1 ? 1400 : 2800, now + offset);
+            bp.Q.setValueAtTime(4, now + offset);
+            const g = ctxAudio.createGain();
+            g.gain.setValueAtTime(0.24, now + offset);
+            g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.05);
+            src.connect(bp).connect(g).connect(ctxAudio.destination);
+            src.start(now + offset);
+            src.stop(now + offset + 0.06);
           });
         }
 
@@ -896,6 +925,7 @@
                 name: state.name,
                 team: state.team,
                 mode: state.mode,
+                gun: state.gun,
               })
             );
           });
@@ -927,6 +957,7 @@
               state.peers.set(p.id, { ...(state.peers.get(p.id) || {}), ...p });
             } else if (msg.type === "shot") {
               spawnTracerBurst(msg.gun || "rifle", msg.yaw, msg.pitch, true);
+              playRealGunSound(msg.gun || "rifle");
             } else if (msg.type === "hit") {
               if (msg.targetId === state.id) {
                 state.hp = msg.hp;
@@ -975,9 +1006,8 @@
             state.projectiles.push({
               yaw,
               pitch,
-              t: 0,
-              speed: spec.speed,
-              trailLen: spec.trailLen,
+              z: 0.35,
+              speed: spec.speed * 42,
               color: isRemote ? "#94a3b8" : spec.color,
               style: spec.style,
               fromRemote: isRemote,
@@ -986,8 +1016,8 @@
         }
 
         function spawnSparks(yaw, pitch, color) {
-          for (let i = 0; i < 8; i++) {
-            const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
+          for (let i = 0; i < 10; i++) {
+            const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
             state.sparks.push({
               yaw,
               pitch,
@@ -1007,7 +1037,7 @@
           playReloadSound();
           updateHud();
           state.reloadTimer = setTimeout(() => {
-            state.ammo = state.maxAmmo;
+            state.ammo = spec.mag;
             state.reloading = false;
             state.reloadTimer = null;
             updateHud();
@@ -1023,8 +1053,11 @@
 
           state.lastShotAt = now;
           state.ammo -= 1;
-          state.flash = 1;
-          playGunSound(spec.key);
+          state.kick = Math.min(72, state.kick + spec.recoilKick);
+          state.kickPitch = Math.min(0.32, state.kickPitch + spec.recoilPitch);
+          state.muzzleFlash = 1;
+
+          playRealGunSound(spec.key);
           spawnTracerBurst(spec.key, state.yaw, state.pitch, false);
           updateHud();
 
@@ -1144,54 +1177,140 @@
             updateHud();
           });
 
-        function drawProjectile(p, cx, cy) {
-          const tx = cx + angleDiff(p.yaw, state.yaw) * 620;
-          const ty = cy - (p.pitch - state.pitch) * 520;
-          const muzzleX = p.fromRemote
-            ? tx - 90
-            : cx + (p.yaw - state.yaw) * 140;
-          const muzzleY = p.fromRemote ? ty + 40 : innerHeight - 16;
+        function project3D(yawRel, pitchRel, z, cx, cy) {
+          const fov = Math.min(innerWidth, innerHeight) * 0.92;
+          const safeZ = Math.max(0.25, z);
+          return {
+            x: cx + (yawRel / safeZ) * fov,
+            y: cy - (pitchRel / safeZ) * fov,
+            scale: fov / safeZ,
+          };
+        }
 
-          const curX = muzzleX + (tx - muzzleX) * Math.min(1, p.t);
-          const curY = muzzleY + (ty - muzzleY) * Math.min(1, p.t);
-          const tailT = Math.max(0, p.t - 0.16);
-          const tailX = muzzleX + (tx - muzzleX) * tailT;
-          const tailY = muzzleY + (ty - muzzleY) * tailT;
+        function drawFirstPersonGun(cx, cy, now) {
+          const spec = GUNS[state.gun] || GUNS.rifle;
+          const swayX = Math.cos(now * 0.004) * 5;
+          const swayY = Math.abs(Math.sin(now * 0.008)) * 4;
+          const reloadDrop = state.reloading ? 72 : 0;
+
+          ctx.save();
+          const baseX = innerWidth * 0.72 + swayX;
+          const baseY = innerHeight * 0.94 + swayY + state.kick + reloadDrop;
+          ctx.translate(baseX, baseY);
+          ctx.rotate(-0.18 - state.kickPitch);
+
+          // Receiver body (3D bevel feel)
+          ctx.fillStyle = "#1e293b";
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-86, -96, 172, 56, 10);
+          ctx.fill();
+          ctx.stroke();
+
+          // Gun-specific barrel / shroud silhouette
+          if (spec.key === "scatter") {
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(-230, -92, 152, 34);
+            ctx.fillStyle = spec.color;
+            ctx.fillRect(-195, -62, 74, 6);
+          } else if (spec.key === "carbine") {
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(-188, -86, 108, 22);
+            ctx.fillStyle = spec.color;
+            ctx.fillRect(-145, -67, 52, 4);
+          } else if (spec.key === "arc") {
+            ctx.fillStyle = "#1e1b4b";
+            ctx.fillRect(-220, -98, 140, 14);
+            ctx.fillRect(-220, -68, 140, 14);
+            ctx.strokeStyle = spec.color;
+            ctx.beginPath();
+            ctx.moveTo(-215, -76);
+            ctx.lineTo(-85, -76);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(-216, -88, 136, 24);
+            ctx.fillStyle = spec.color;
+            ctx.fillRect(-170, -68, 66, 5);
+          }
+
+          // Top sight rail
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(-54, -112, 86, 16);
+
+          // 3D Muzzle flash cone
+          if (state.muzzleFlash > 0.04) {
+            const muzzleX = spec.key === "carbine" ? -196 : -226;
+            const muzzleY = spec.key === "arc" ? -76 : -78;
+            ctx.save();
+            ctx.translate(muzzleX, muzzleY);
+            ctx.globalAlpha = state.muzzleFlash;
+            const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 68);
+            grad.addColorStop(0, "#ffffff");
+            grad.addColorStop(0.4, spec.color);
+            grad.addColorStop(1, "rgba(255,255,255,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-68, -28);
+            ctx.lineTo(-42, 0);
+            ctx.lineTo(-68, 28);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.restore();
+
+          // Subtle sightline reference toward reticle
+          ctx.save();
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+          ctx.setLineDash([5, 7]);
+          ctx.beginPath();
+          ctx.moveTo(baseX - 140, baseY - 82);
+          ctx.lineTo(cx, cy);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function drawProjectile3D(p, cx, cy) {
+          const head = project3D(
+            angleDiff(p.yaw, state.yaw),
+            p.pitch - state.pitch,
+            p.z,
+            cx,
+            cy
+          );
+          const tail = project3D(
+            angleDiff(p.yaw, state.yaw),
+            p.pitch - state.pitch,
+            Math.max(0.25, p.z - 0.85),
+            cx,
+            cy
+          );
 
           ctx.save();
           ctx.strokeStyle = p.color;
-          ctx.globalAlpha = Math.max(0, 1 - Math.max(0, p.t - 0.75) * 4);
-
-          if (p.style === "arc") {
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            const segs = 5;
-            for (let i = 0; i <= segs; i++) {
-              const frac = i / segs;
-              const px =
-                tailX +
-                (curX - tailX) * frac +
-                (i > 0 && i < segs ? (Math.random() - 0.5) * 14 : 0);
-              const py =
-                tailY +
-                (curY - tailY) * frac +
-                (i > 0 && i < segs ? (Math.random() - 0.5) * 14 : 0);
-              if (i === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-            ctx.stroke();
-          } else {
-            ctx.lineWidth = p.style === "pellet" ? 3 : 5;
-            ctx.lineCap = "round";
-            ctx.beginPath();
-            ctx.moveTo(tailX, tailY);
-            ctx.lineTo(curX, curY);
-            ctx.stroke();
-          }
+          ctx.lineWidth = Math.max(
+            2,
+            Math.min(8, (p.style === "arc" ? 5 : 3.5) * (head.scale / 450))
+          );
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(tail.x, tail.y);
+          ctx.lineTo(head.x, head.y);
+          ctx.stroke();
 
           ctx.fillStyle = "#ffffff";
           ctx.beginPath();
-          ctx.arc(curX, curY, p.style === "arc" ? 6 : 3.5, 0, Math.PI * 2);
+          ctx.arc(
+            head.x,
+            head.y,
+            Math.max(2.5, Math.min(9, head.scale / 110)),
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
           ctx.restore();
         }
@@ -1202,46 +1321,56 @@
           const cy = innerHeight / 2;
 
           for (const d of state.drones) {
-            const sx = cx + angleDiff(d.yaw, state.yaw) * 620;
-            const sy = cy - (d.pitch - state.pitch) * 520;
+            const p = project3D(
+              angleDiff(d.yaw, state.yaw),
+              d.pitch - state.pitch,
+              d.z,
+              cx,
+              cy
+            );
+            const r = Math.max(16, Math.min(48, p.scale * 0.08));
             ctx.fillStyle = "rgba(34, 211, 238, 0.16)";
             ctx.strokeStyle = "#22d3ee";
             ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = "#f8fafc";
             ctx.font = "700 11px Inter, sans-serif";
             ctx.textAlign = "center";
-            ctx.fillText(`DRONE ${d.hp}`, sx, sy - 34);
+            ctx.fillText(`DRONE ${d.hp}`, p.x, p.y - r - 8);
           }
 
-          for (const p of state.peers.values()) {
-            const sx = cx + angleDiff(p.yaw || 0, state.yaw) * 620;
-            const sy = cy - ((p.pitch || 0) - state.pitch) * 520;
+          for (const peer of state.peers.values()) {
+            const p = project3D(
+              angleDiff(peer.yaw || 0, state.yaw),
+              (peer.pitch || 0) - state.pitch,
+              3.6,
+              cx,
+              cy
+            );
+            const r = Math.max(20, Math.min(54, p.scale * 0.095));
             ctx.fillStyle = "rgba(251, 113, 133, 0.2)";
-            ctx.strokeStyle = p.shield ? "#38bdf8" : "#fb7185";
+            ctx.strokeStyle = peer.shield ? "#38bdf8" : "#fb7185";
             ctx.lineWidth = 3;
             ctx.beginPath();
-            ctx.arc(sx, sy, 34, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = "#f8fafc";
             ctx.font = "700 12px Inter, sans-serif";
             ctx.textAlign = "center";
-            ctx.fillText(`${p.name} (${p.hp})`, sx, sy - 40);
+            ctx.fillText(`${peer.name} (${peer.hp})`, p.x, p.y - r - 8);
           }
 
           for (let i = state.projectiles.length - 1; i >= 0; i--) {
             const pr = state.projectiles[i];
-            drawProjectile(pr, cx, cy);
+            drawProjectile3D(pr, cx, cy);
             if (state.isLandscape) {
-              pr.t += pr.speed;
-              if (pr.t >= 1.1) {
-                if (!pr.fromRemote) {
-                  spawnSparks(pr.yaw, pr.pitch, pr.color);
-                }
+              pr.z += pr.speed;
+              if (pr.z >= 5.2) {
+                if (!pr.fromRemote) spawnSparks(pr.yaw, pr.pitch, pr.color);
                 state.projectiles.splice(i, 1);
               }
             }
@@ -1249,20 +1378,33 @@
 
           for (let i = state.sparks.length - 1; i >= 0; i--) {
             const sp = state.sparks[i];
-            const sx = cx + angleDiff(sp.yaw, state.yaw) * 620 + sp.vx * 500;
-            const sy = cy - (sp.pitch - state.pitch) * 520 - sp.vy * 500;
+            const p = project3D(
+              angleDiff(sp.yaw, state.yaw),
+              sp.pitch - state.pitch,
+              3.6,
+              cx,
+              cy
+            );
             ctx.fillStyle = sp.color;
             ctx.globalAlpha = sp.life;
             ctx.beginPath();
-            ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
             ctx.fill();
             ctx.globalAlpha = 1;
             if (state.isLandscape) {
-              sp.yaw += sp.vx * 0.12;
-              sp.pitch += sp.vy * 0.12;
+              sp.yaw += sp.vx;
+              sp.pitch += sp.vy;
               sp.life -= 0.08;
               if (sp.life <= 0) state.sparks.splice(i, 1);
             }
+          }
+
+          drawFirstPersonGun(cx, cy, now);
+
+          if (state.isLandscape) {
+            state.kick *= 0.8;
+            state.kickPitch *= 0.78;
+            state.muzzleFlash *= 0.55;
           }
 
           if (
@@ -1281,6 +1423,7 @@
                   shield: state.shield,
                   team: state.team,
                   mode: state.mode,
+                  gun: state.gun,
                 },
               })
             );
