@@ -10,12 +10,25 @@
     <style>
       :root {
         --bg: #050914;
-        --panel: rgba(9, 15, 30, 0.78);
-        --border: rgba(148, 163, 184, 0.25);
-        --cyan: #22d3ee;
+        --panel: rgba(11, 23, 38, 0.76);
+        --panel-strong: rgba(15, 31, 50, 0.88);
+        --border: rgba(56, 189, 248, 0.42);
+        --cyan: #38bdf8;
+        --cyan-bright: #7dd3fc;
         --rose: #fb7185;
+        --fire-red: #dc2626;
         --emerald: #34d399;
         --amber: #fbbf24;
+        --chamfer: polygon(
+          10px 0,
+          calc(100% - 10px) 0,
+          100% 10px,
+          100% calc(100% - 10px),
+          calc(100% - 10px) 100%,
+          10px 100%,
+          0 calc(100% - 10px),
+          0 10px
+        );
       }
       * {
         box-sizing: border-box;
@@ -48,6 +61,7 @@
         width: 100%;
         height: 100%;
         pointer-events: none;
+        z-index: 4;
       }
       #hit-flash {
         position: fixed;
@@ -62,114 +76,214 @@
         transition: opacity 0.14s ease-out;
         z-index: 6;
       }
+
+      /* Tactical Holographic Reticle */
       #reticle {
         position: fixed;
         left: 50%;
         top: 50%;
-        width: 68px;
-        height: 68px;
+        width: 84px;
+        height: 84px;
         transform: translate(-50%, -50%);
-        border: 2px solid rgba(34, 211, 238, 0.85);
-        border-radius: 50%;
-        box-shadow: 0 0 20px rgba(34, 211, 238, 0.35);
         pointer-events: none;
         z-index: 8;
+        filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
       }
-      #reticle::after {
-        content: "";
+      #reticle .ring-outer {
+        position: absolute;
+        inset: 6px;
+        border: 2px solid rgba(125, 211, 252, 0.88);
+        border-radius: 50%;
+        box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.25);
+      }
+      #reticle .tick {
+        position: absolute;
+        background: rgba(125, 211, 252, 0.92);
+        border-radius: 2px;
+      }
+      #reticle .tick-n {
+        left: 50%;
+        top: 0;
+        width: 2.5px;
+        height: 18px;
+        transform: translateX(-50%);
+      }
+      #reticle .tick-s {
+        left: 50%;
+        bottom: 0;
+        width: 2.5px;
+        height: 18px;
+        transform: translateX(-50%);
+      }
+      #reticle .tick-w {
+        left: 0;
+        top: 50%;
+        width: 18px;
+        height: 2.5px;
+        transform: translateY(-50%);
+      }
+      #reticle .tick-e {
+        right: 0;
+        top: 50%;
+        width: 18px;
+        height: 2.5px;
+        transform: translateY(-50%);
+      }
+      #reticle .dot-center {
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 6px;
-        height: 6px;
+        width: 7px;
+        height: 7px;
         border-radius: 50%;
-        background: var(--rose);
+        background: #ef4444;
+        box-shadow: 0 0 8px rgba(239, 68, 68, 0.95);
         transform: translate(-50%, -50%);
       }
+
+      /* Top HUD */
       .hud-top {
         position: fixed;
         top: max(10px, env(safe-area-inset-top));
-        left: 10px;
-        right: 10px;
+        left: 12px;
+        right: 12px;
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        gap: 8px;
+        gap: 10px;
         z-index: 12;
         pointer-events: none;
       }
-      .pill {
+      .hud-frame {
+        position: relative;
         background: var(--panel);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 8px 12px;
+        clip-path: var(--chamfer);
+        padding: 9px 14px;
         font-size: 12px;
-        font-weight: 700;
+        font-weight: 800;
+        letter-spacing: 0.04em;
         pointer-events: auto;
+        box-shadow: inset 0 0 0 1px var(--border),
+          0 8px 24px rgba(2, 6, 23, 0.45);
+      }
+      .hud-frame::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 1.5px solid rgba(56, 189, 248, 0.55);
+        clip-path: var(--chamfer);
+        pointer-events: none;
       }
       .row {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
         flex-wrap: wrap;
       }
-      .dot {
-        width: 8px;
+      .status-online {
+        color: var(--emerald);
+      }
+      .status-warn {
+        color: var(--amber);
+      }
+      .sep {
+        color: rgba(148, 163, 184, 0.65);
+      }
+      .hp-bar-wrap {
+        width: 58px;
         height: 8px;
-        border-radius: 50%;
-        background: var(--amber);
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(125, 211, 252, 0.45);
+        border-radius: 2px;
+        overflow: hidden;
         display: inline-block;
+        vertical-align: middle;
       }
-      .dot.online {
-        background: var(--emerald);
+      .hp-bar-fill {
+        height: 100%;
+        width: 100%;
+        background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+        transition: width 0.18s ease;
       }
-      .btn-mini {
-        background: rgba(30, 41, 59, 0.9);
-        color: #e2e8f0;
-        border: 1px solid rgba(148, 163, 184, 0.35);
-        border-radius: 10px;
-        padding: 6px 10px;
-        font-size: 11px;
-        font-weight: 800;
+      .hud-actions {
+        display: flex;
+        gap: 8px;
+        pointer-events: auto;
+      }
+      .btn-hud {
+        background: var(--panel-strong);
+        color: #f1f5f9;
+        border: 1.5px solid rgba(125, 211, 252, 0.55);
+        clip-path: polygon(
+          7px 0,
+          100% 0,
+          100% calc(100% - 7px),
+          calc(100% - 7px) 100%,
+          0 100%,
+          0 7px
+        );
+        padding: 9px 15px;
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
         cursor: pointer;
       }
+
+      /* Weapon Bar */
       #gun-bar {
         position: fixed;
         left: 50%;
-        bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px);
+        bottom: calc(max(12px, env(safe-area-inset-bottom)) + 68px);
         transform: translateX(-50%);
-        display: flex;
-        gap: 6px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(86px, 1fr));
+        gap: 2px;
         z-index: 12;
-        background: rgba(9, 15, 30, 0.78);
+        background: rgba(9, 20, 34, 0.84);
         backdrop-filter: blur(10px);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 5px;
+        border: 1.5px solid rgba(56, 189, 248, 0.5);
+        border-radius: 8px;
+        padding: 3px;
+        box-shadow: 0 8px 24px rgba(2, 6, 23, 0.55);
       }
       .gun-btn {
         border: 1px solid transparent;
-        background: rgba(30, 41, 59, 0.72);
-        color: #e2e8f0;
-        border-radius: 10px;
-        padding: 6px 10px;
-        font-size: 11px;
-        font-weight: 800;
+        background: rgba(15, 28, 46, 0.72);
+        color: #cbd5e1;
+        border-radius: 5px;
+        padding: 6px 8px;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
         cursor: pointer;
         white-space: nowrap;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .gun-btn svg {
+        width: 28px;
+        height: 12px;
+        fill: currentColor;
+        opacity: 0.85;
       }
       .gun-btn[aria-pressed="true"] {
-        background: rgba(34, 211, 238, 0.18);
-        border-color: var(--cyan);
-        color: #ecfeff;
-        box-shadow: 0 0 12px rgba(34, 211, 238, 0.28);
+        background: rgba(14, 165, 233, 0.24);
+        border-color: var(--cyan-bright);
+        color: #e0f2fe;
+        box-shadow: inset 0 0 10px rgba(56, 189, 248, 0.35);
       }
+
+      /* Kill / Event Feed */
       #feed {
         position: fixed;
-        top: calc(max(10px, env(safe-area-inset-top)) + 68px);
-        left: 10px;
+        top: calc(max(10px, env(safe-area-inset-top)) + 66px);
+        left: 12px;
         display: flex;
         flex-direction: column;
         gap: 4px;
@@ -177,48 +291,64 @@
         pointer-events: none;
       }
       .feed-item {
-        background: rgba(2, 6, 23, 0.78);
+        background: rgba(6, 15, 28, 0.82);
         border-left: 3px solid var(--cyan);
-        padding: 4px 9px;
-        border-radius: 6px;
+        padding: 4px 10px;
+        border-radius: 4px;
         font-size: 11px;
         font-weight: 700;
       }
+
+      /* Bottom Action Controls */
       .controls {
         position: fixed;
-        left: 12px;
-        right: 12px;
+        left: 14px;
+        right: 14px;
         bottom: max(12px, env(safe-area-inset-bottom));
         display: grid;
-        grid-template-columns: 1fr 1fr 1.7fr;
-        gap: 10px;
+        grid-template-columns: 1fr 1.15fr 1.25fr;
+        gap: 12px;
         z-index: 12;
       }
       button.ctrl {
         border: 0;
-        border-radius: 18px;
-        padding: 18px 10px;
+        border-radius: 10px;
+        padding: 15px 12px;
         font-size: 15px;
         font-weight: 900;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
         cursor: pointer;
         touch-action: manipulation;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
       }
       #btn-reload {
-        background: rgba(30, 41, 59, 0.94);
-        color: #e2e8f0;
-        border: 1px solid rgba(148, 163, 184, 0.35);
+        background: rgba(24, 34, 48, 0.86);
+        color: #f1f5f9;
+        border: 1.5px solid rgba(148, 163, 184, 0.55);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
       }
       #btn-shield {
-        background: rgba(14, 116, 144, 0.9);
-        color: #ecfeff;
-        border: 1px solid rgba(34, 211, 238, 0.55);
+        background: rgba(15, 42, 66, 0.86);
+        color: #e0f2fe;
+        border: 1.5px solid rgba(56, 189, 248, 0.72);
+        box-shadow: 0 6px 20px rgba(14, 165, 233, 0.25);
       }
       #btn-fire {
-        background: linear-gradient(135deg, #f43f5e, #e11d48);
+        background: linear-gradient(
+          180deg,
+          rgba(239, 68, 68, 0.92),
+          rgba(153, 27, 27, 0.94)
+        );
         color: #ffffff;
-        box-shadow: 0 10px 26px rgba(244, 63, 94, 0.42);
+        border: 1.5px solid rgba(252, 165, 165, 0.65);
+        box-shadow: 0 8px 26px rgba(220, 38, 38, 0.48);
       }
+
+      /* Lobby */
       #lobby {
         position: fixed;
         inset: 0;
@@ -234,8 +364,8 @@
         width: 100%;
         max-width: 440px;
         background: #0d1528;
-        border: 1px solid rgba(129, 140, 248, 0.32);
-        border-radius: 22px;
+        border: 1px solid rgba(56, 189, 248, 0.42);
+        border-radius: 18px;
         padding: 20px;
       }
       .grid-2 {
@@ -257,7 +387,7 @@
         width: 100%;
         padding: 10px 12px;
         margin-bottom: 12px;
-        border-radius: 12px;
+        border-radius: 10px;
         border: 1px solid #334155;
         background: #070d1b;
         color: #f8fafc;
@@ -266,7 +396,7 @@
       .primary {
         width: 100%;
         padding: 13px;
-        border-radius: 14px;
+        border-radius: 12px;
         border: 0;
         background: linear-gradient(90deg, #22d3ee, #38bdf8);
         color: #041019;
@@ -342,35 +472,49 @@
     <video id="camera-video" playsinline muted autoplay></video>
     <canvas id="ar-canvas"></canvas>
     <div id="hit-flash"></div>
-    <div id="reticle"></div>
+
+    <div id="reticle" aria-hidden="true">
+      <div class="ring-outer"></div>
+      <div class="tick tick-n"></div>
+      <div class="tick tick-s"></div>
+      <div class="tick tick-w"></div>
+      <div class="tick tick-e"></div>
+      <div class="dot-center"></div>
+    </div>
 
     <div class="hud-top">
-      <div class="pill">
+      <div class="hud-frame">
         <div class="row">
-          <span id="net-dot" class="dot"></span>
-          <span id="net-label">Offline</span>
-          <span>·</span>
-          <span id="hud-room">ROOM ----</span>
-          <span>·</span>
+          <span>NET:</span>
+          <span id="net-label" class="status-warn">OFFLINE</span>
+          <span class="sep">•</span>
+          <span id="hud-room">ROOM LASR</span>
+          <span class="sep">•</span>
           <span id="hud-players">1P</span>
-          <span>·</span>
+          <span class="sep">•</span>
           <span id="hud-gun">BLASTER RIFLE</span>
         </div>
         <div
           class="row"
-          style="margin-top: 4px; font-variant-numeric: tabular-nums"
+          style="margin-top: 5px; font-variant-numeric: tabular-nums"
         >
           <span>HP <strong id="hud-hp">100</strong></span>
+          <span class="hp-bar-wrap" aria-hidden="true">
+            <span id="hp-bar" class="hp-bar-fill"></span>
+          </span>
+          <span class="sep">|</span>
           <span>AMMO <strong id="hud-ammo">12/12</strong></span>
+          <span class="sep">|</span>
           <span>SCORE <strong id="hud-score">0</strong></span>
+          <span class="sep">|</span>
           <span>KILLS <strong id="hud-kills">0</strong></span>
         </div>
       </div>
-      <div class="row pill">
-        <button id="btn-recenter" class="btn-mini" type="button">
+      <div class="hud-actions">
+        <button id="btn-recenter" class="btn-hud" type="button">
           Recenter
         </button>
-        <button id="btn-lobby" class="btn-mini" type="button">Lobby</button>
+        <button id="btn-lobby" class="btn-hud" type="button">Lobby</button>
       </div>
     </div>
 
@@ -383,7 +527,10 @@
         data-gun="rifle"
         aria-pressed="true"
       >
-        Blaster Rifle
+        <svg viewBox="0 0 64 24" aria-hidden="true">
+          <path d="M2 10h24l4-4h14l3 4h11v4H49l-4 5H34l-3-5H14l-3 6H6l2-6H2z" />
+        </svg>
+        <span>Blaster Rifle</span>
       </button>
       <button
         class="gun-btn"
@@ -391,7 +538,10 @@
         data-gun="scatter"
         aria-pressed="false"
       >
-        Heavy Scatter
+        <svg viewBox="0 0 64 24" aria-hidden="true">
+          <path d="M0 9h42l4-2h16v6H46l-4 2H26l-3 6h-7l2-6H0z" />
+        </svg>
+        <span>Heavy Scatter</span>
       </button>
       <button
         class="gun-btn"
@@ -399,25 +549,42 @@
         data-gun="carbine"
         aria-pressed="false"
       >
-        Rapid Carbine
+        <svg viewBox="0 0 64 24" aria-hidden="true">
+          <path
+            d="M8 10h18l3-3h10l3 3h10v4H42l-3 5h-8l-2-5H18l-2 5h-5l1-5H8z"
+          />
+        </svg>
+        <span>Rapid Carbine</span>
       </button>
       <button class="gun-btn" type="button" data-gun="arc" aria-pressed="false">
-        Arc Pulse
+        <svg viewBox="0 0 64 24" aria-hidden="true">
+          <path d="M2 8h58v3H18v2h42v3H2v-2h22v-4H2z" />
+        </svg>
+        <span>Arc Pulse</span>
       </button>
     </div>
 
     <div class="controls">
-      <button id="btn-reload" class="ctrl" type="button">RELOAD</button>
-      <button id="btn-shield" class="ctrl" type="button">SHIELD</button>
-      <button id="btn-fire" class="ctrl" type="button">FIRE</button>
+      <button id="btn-reload" class="ctrl" type="button">
+        <span aria-hidden="true">↻</span>
+        <span>RELOAD</span>
+      </button>
+      <button id="btn-shield" class="ctrl" type="button">
+        <span aria-hidden="true">⛨</span>
+        <span>SHIELD</span>
+      </button>
+      <button id="btn-fire" class="ctrl" type="button">
+        <span>FIRE</span>
+        <span aria-hidden="true">➔</span>
+      </button>
     </div>
 
     <div id="lobby">
       <div class="card">
         <h2 style="margin: 0 0 4px">Light Wars AR</h2>
         <p class="muted">
-          First-person 3D POV viewmodel, non-laser tracer projectiles, and
-          synthesized ballistic audio.
+          Tactical POV viewmodel, holographic HUD, non-laser tracer projectiles,
+          and synthesized ballistic audio.
         </p>
         <div class="grid-2">
           <div>
@@ -458,7 +625,7 @@
           <input id="inp-relay" placeholder="wss://host.up.railway.app" />
         </div>
         <button id="btn-join" class="primary" type="button">
-          Enable Camera & Join Room
+          Enable Camera &amp; Join Room
         </button>
         <div id="lobby-err" class="err"></div>
       </div>
@@ -483,6 +650,7 @@
             recoilKick: 22,
             recoilPitch: 0.09,
             style: "bolt",
+            sprite: "assets/pov-rifle.png",
           },
           scatter: {
             key: "scatter",
@@ -500,6 +668,7 @@
             recoilKick: 46,
             recoilPitch: 0.21,
             style: "pellet",
+            sprite: "assets/pov-scatter.png",
           },
           carbine: {
             key: "carbine",
@@ -517,6 +686,7 @@
             recoilKick: 14,
             recoilPitch: 0.055,
             style: "bolt",
+            sprite: "assets/pov-carbine.png",
           },
           arc: {
             key: "arc",
@@ -534,8 +704,21 @@
             recoilKick: 32,
             recoilPitch: 0.14,
             style: "arc",
+            sprite: "assets/pov-arc.png",
           },
         };
+
+        // Optional photorealistic transparent POV sprites (silently falls back to procedural POV)
+        const viewSprites = {};
+        for (const [key, spec] of Object.entries(GUNS)) {
+          const img = new Image();
+          img.loaded = false;
+          img.onload = () => {
+            img.loaded = true;
+          };
+          img.src = spec.sprite;
+          viewSprites[key] = img;
+        }
 
         const videoEl = document.getElementById("camera-video");
         const canvas = document.getElementById("ar-canvas");
@@ -546,6 +729,7 @@
         const feedEl = document.getElementById("feed");
         const lockStatusEl = document.getElementById("lock-status");
         const selGunEl = document.getElementById("sel-gun");
+        const hpBarEl = document.getElementById("hp-bar");
 
         const state = {
           id: null,
@@ -575,8 +759,8 @@
           projectiles: [],
           sparks: [],
           drones: [
-            { id: "d1", yaw: -0.5, pitch: 0.04, z: 3.4, hp: 50 },
-            { id: "d2", yaw: 0.5, pitch: -0.05, z: 4.0, hp: 50 },
+            { id: "d1", yaw: -0.22, pitch: 0.08, z: 3.4, hp: 50 },
+            { id: "d2", yaw: 0.24, pitch: 0.14, z: 4.0, hp: 50 },
           ],
         };
 
@@ -585,7 +769,7 @@
         let drag = null;
         let lastAimSent = 0;
 
-        /* --- Synthesized Ballistic Web Audio (no external MP3s) --- */
+        /* --- Synthesized Ballistic Web Audio --- */
         let audioCtx = null;
         let noiseBuffer = null;
         let tailBuffer = null;
@@ -606,7 +790,6 @@
             const nd = noiseBuffer.getChannelData(0);
             for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
 
-            // Short outdoor/arena echo tail impulse
             tailBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.35), sr);
             const td = tailBuffer.getChannelData(0);
             for (let i = 0; i < td.length; i++) {
@@ -668,24 +851,20 @@
           };
 
           if (gunKey === "rifle") {
-            // Crisp assault-rifle crack + chamber thump + tail
             addBlast(0.16, 2800, 420, 0.9, 0.55);
             addBlast(0.05, 5400, 1900, 2.2, 0.32);
             addSubPunch(0.12, 175, 48, 0.35);
             addTail(0.12, 1500);
           } else if (gunKey === "scatter") {
-            // Heavy 12-gauge boom + deep chest thump + long echo
             addBlast(0.32, 1650, 180, 0.65, 0.82);
             addBlast(0.09, 3900, 950, 1.5, 0.36);
             addSubPunch(0.26, 130, 32, 0.62);
             addTail(0.22, 980);
           } else if (gunKey === "carbine") {
-            // Snappy PDW/carbine pop + bolt click
             addBlast(0.11, 3400, 680, 1.1, 0.42);
             addSubPunch(0.08, 210, 68, 0.24);
             addTail(0.08, 2100);
           } else if (gunKey === "arc") {
-            // High-voltage rail/arc discharge + crackle
             addBlast(0.24, 4800, 820, 1.8, 0.45);
             addSubPunch(0.2, 240, 52, 0.42);
             const zap = ctxAudio.createOscillator();
@@ -844,6 +1023,7 @@
             1 + state.peers.size
           }P`;
           document.getElementById("hud-hp").textContent = state.hp;
+          hpBarEl.style.width = `${Math.max(0, Math.min(100, state.hp))}%`;
           document.getElementById("hud-ammo").textContent = state.reloading
             ? "RLD..."
             : `${state.ammo}/${state.maxAmmo}`;
@@ -852,8 +1032,10 @@
         }
 
         function setNetStatus(online, text) {
-          document.getElementById("net-dot").classList.toggle("online", online);
-          document.getElementById("net-label").textContent = text;
+          const el = document.getElementById("net-label");
+          el.classList.toggle("status-online", online);
+          el.classList.toggle("status-warn", !online);
+          el.textContent = text.toUpperCase();
         }
 
         function resolveWsUrl() {
@@ -1117,7 +1299,7 @@
         shieldBtn.addEventListener("pointerdown", () => {
           if (!state.isLandscape) return;
           state.shield = true;
-          shieldBtn.style.outline = "2px solid #fff";
+          shieldBtn.style.outline = "2px solid #7dd3fc";
         });
         const releaseShield = () => {
           state.shield = false;
@@ -1138,7 +1320,7 @@
 
         addEventListener("pointerdown", (e) => {
           if (!state.isLandscape) return;
-          if (e.target.closest("button, .card, .pill, #gun-bar")) return;
+          if (e.target.closest("button, .card, .hud-frame, #gun-bar")) return;
           drag = { x: e.clientX, y: e.clientY };
         });
         addEventListener("pointermove", (e) => {
@@ -1191,86 +1373,173 @@
           const spec = GUNS[state.gun] || GUNS.rifle;
           const swayX = Math.cos(now * 0.004) * 5;
           const swayY = Math.abs(Math.sin(now * 0.008)) * 4;
-          const reloadDrop = state.reloading ? 72 : 0;
+          const reloadDrop = state.reloading ? 78 : 0;
 
+          // Holographic Shield Dome (when SHIELD is held)
+          if (state.shield) {
+            ctx.save();
+            const grad = ctx.createRadialGradient(
+              cx,
+              cy,
+              innerHeight * 0.18,
+              cx,
+              cy,
+              Math.max(innerWidth, innerHeight) * 0.65
+            );
+            grad.addColorStop(0, "rgba(56, 189, 248, 0)");
+            grad.addColorStop(0.8, "rgba(56, 189, 248, 0.12)");
+            grad.addColorStop(1, "rgba(125, 211, 252, 0.36)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, innerWidth, innerHeight);
+            ctx.restore();
+          }
+
+          const baseX = innerWidth * 0.7 + swayX;
+          const baseY = innerHeight * 0.98 + swayY + state.kick + reloadDrop;
+
+          // If user placed a transparent PNG/WebP sprite in assets/, use it
+          const sprite = viewSprites[spec.key];
+          if (sprite && sprite.loaded) {
+            ctx.save();
+            ctx.translate(baseX, baseY);
+            ctx.rotate(-0.14 - state.kickPitch);
+            const targetW = Math.min(innerWidth * 0.68, 680);
+            const targetH =
+              targetW * (sprite.naturalHeight / sprite.naturalWidth);
+            ctx.drawImage(
+              sprite,
+              -targetW * 0.56,
+              -targetH * 0.88,
+              targetW,
+              targetH
+            );
+            ctx.restore();
+            return;
+          }
+
+          // Procedural POV Rifle + Gloved Hands (matches reference framing & cyan accents)
           ctx.save();
-          const baseX = innerWidth * 0.72 + swayX;
-          const baseY = innerHeight * 0.94 + swayY + state.kick + reloadDrop;
           ctx.translate(baseX, baseY);
-          ctx.rotate(-0.18 - state.kickPitch);
+          ctx.rotate(-0.14 - state.kickPitch);
 
-          // Receiver body (3D bevel feel)
+          // Left support forearm & tan tactical glove
+          ctx.save();
+          ctx.fillStyle = "#c99e7e";
+          ctx.beginPath();
+          ctx.moveTo(-430, 120);
+          ctx.lineTo(-240, -52);
+          ctx.lineTo(-175, -18);
+          ctx.lineTo(-320, 140);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#7c5d42";
+          ctx.beginPath();
+          ctx.roundRect(-242, -96, 86, 62, 12);
+          ctx.fill();
           ctx.fillStyle = "#1e293b";
-          ctx.strokeStyle = "#64748b";
+          ctx.fillRect(-224, -84, 52, 18);
+          ctx.restore();
+
+          // Buffer tube & stock
+          ctx.fillStyle = "#14181f";
+          ctx.fillRect(68, -118, 220, 44);
+          ctx.fillStyle = "#262d38";
+          ctx.fillRect(140, -124, 155, 62);
+
+          // Barrel & quad rail shroud
+          const barrelLen =
+            spec.key === "scatter" ? 235 : spec.key === "carbine" ? 175 : 225;
+          ctx.fillStyle = "#181d26";
+          ctx.strokeStyle = "#475569";
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.roundRect(-86, -96, 172, 56, 10);
+          ctx.roundRect(-barrelLen, -148, barrelLen + 14, 56, 6);
           ctx.fill();
           ctx.stroke();
 
-          // Gun-specific barrel / shroud silhouette
-          if (spec.key === "scatter") {
-            ctx.fillStyle = "#0f172a";
-            ctx.fillRect(-230, -92, 152, 34);
-            ctx.fillStyle = spec.color;
-            ctx.fillRect(-195, -62, 74, 6);
-          } else if (spec.key === "carbine") {
-            ctx.fillStyle = "#0f172a";
-            ctx.fillRect(-188, -86, 108, 22);
-            ctx.fillStyle = spec.color;
-            ctx.fillRect(-145, -67, 52, 4);
-          } else if (spec.key === "arc") {
-            ctx.fillStyle = "#1e1b4b";
-            ctx.fillRect(-220, -98, 140, 14);
-            ctx.fillRect(-220, -68, 140, 14);
-            ctx.strokeStyle = spec.color;
-            ctx.beginPath();
-            ctx.moveTo(-215, -76);
-            ctx.lineTo(-85, -76);
-            ctx.stroke();
-          } else {
-            ctx.fillStyle = "#0f172a";
-            ctx.fillRect(-216, -88, 136, 24);
-            ctx.fillStyle = spec.color;
-            ctx.fillRect(-170, -68, 66, 5);
+          // Rail vents
+          ctx.fillStyle = "#090d13";
+          for (let x = -barrelLen + 18; x < -78; x += 18) {
+            ctx.fillRect(x, -138, 10, 10);
+            ctx.fillRect(x, -114, 10, 10);
           }
 
-          // Top sight rail
-          ctx.fillStyle = "#334155";
-          ctx.fillRect(-54, -112, 86, 16);
+          // Receiver body
+          ctx.fillStyle = "#1f2632";
+          ctx.beginPath();
+          ctx.roundRect(-84, -158, 168, 78, 8);
+          ctx.fill();
 
-          // 3D Muzzle flash cone
+          // Cyan sci-fi trim strips (inspired by second reference image)
+          ctx.strokeStyle = spec.color;
+          ctx.shadowColor = spec.color;
+          ctx.shadowBlur = 10;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-76, -152);
+          ctx.lineTo(54, -152);
+          ctx.moveTo(-60, -108);
+          ctx.lineTo(38, -108);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          // Magazine
+          ctx.fillStyle = "#11161f";
+          ctx.beginPath();
+          ctx.moveTo(-42, -82);
+          ctx.lineTo(14, -82);
+          ctx.lineTo(32, 85);
+          ctx.lineTo(-34, 85);
+          ctx.closePath();
+          ctx.fill();
+
+          // Holographic sight
+          ctx.fillStyle = "#0f172a";
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-52, -228, 86, 68, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+          ctx.fillRect(-44, -220, 62, 46);
+          ctx.strokeStyle = "#fbbf24";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-36, -214, 24, 10);
+
+          // Right firing hand (tan tactical glove)
+          ctx.fillStyle = "#7c5d42";
+          ctx.beginPath();
+          ctx.roundRect(-8, -74, 96, 148, 18);
+          ctx.fill();
+          ctx.fillStyle = "#5c432e";
+          ctx.fillRect(-4, -36, 78, 12);
+          ctx.fillRect(-4, -14, 78, 12);
+          ctx.fillRect(-4, 8, 78, 12);
+
+          // Muzzle flash
           if (state.muzzleFlash > 0.04) {
-            const muzzleX = spec.key === "carbine" ? -196 : -226;
-            const muzzleY = spec.key === "arc" ? -76 : -78;
+            const muzzleX = -barrelLen - 8;
+            const muzzleY = -120;
             ctx.save();
             ctx.translate(muzzleX, muzzleY);
             ctx.globalAlpha = state.muzzleFlash;
-            const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 68);
+            const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 76);
             grad.addColorStop(0, "#ffffff");
-            grad.addColorStop(0.4, spec.color);
+            grad.addColorStop(0.35, spec.color);
             grad.addColorStop(1, "rgba(255,255,255,0)");
             ctx.fillStyle = grad;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            ctx.lineTo(-68, -28);
-            ctx.lineTo(-42, 0);
-            ctx.lineTo(-68, 28);
+            ctx.lineTo(-78, -34);
+            ctx.lineTo(-46, 0);
+            ctx.lineTo(-78, 34);
             ctx.closePath();
             ctx.fill();
             ctx.restore();
           }
 
-          ctx.restore();
-
-          // Subtle sightline reference toward reticle
-          ctx.save();
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
-          ctx.setLineDash([5, 7]);
-          ctx.beginPath();
-          ctx.moveTo(baseX - 140, baseY - 82);
-          ctx.lineTo(cx, cy);
-          ctx.stroke();
           ctx.restore();
         }
 
@@ -1328,18 +1597,27 @@
               cx,
               cy
             );
-            const r = Math.max(16, Math.min(48, p.scale * 0.08));
-            ctx.fillStyle = "rgba(34, 211, 238, 0.16)";
-            ctx.strokeStyle = "#22d3ee";
-            ctx.lineWidth = 2.5;
+            const r = Math.max(16, Math.min(44, p.scale * 0.075));
+            ctx.save();
+            ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+            ctx.strokeStyle = "#7dd3fc";
+            ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
+
+            const label = `DRONE [${d.hp}/50]`;
+            ctx.font = "800 11px Inter, sans-serif";
+            const tw = ctx.measureText(label).width + 14;
+            ctx.fillStyle = "rgba(9, 20, 34, 0.84)";
+            ctx.fillRect(p.x - tw / 2, p.y - r - 26, tw, 18);
+            ctx.strokeStyle = "rgba(125, 211, 252, 0.65)";
+            ctx.strokeRect(p.x - tw / 2, p.y - r - 26, tw, 18);
             ctx.fillStyle = "#f8fafc";
-            ctx.font = "700 11px Inter, sans-serif";
             ctx.textAlign = "center";
-            ctx.fillText(`DRONE ${d.hp}`, p.x, p.y - r - 8);
+            ctx.fillText(label, p.x, p.y - r - 13);
+            ctx.restore();
           }
 
           for (const peer of state.peers.values()) {
