@@ -9,6 +9,13 @@ const MAX_ROOMS = 200;
 const MAX_PLAYERS_PER_ROOM = 6;
 const MAX_MESSAGE_BYTES = 4096;
 
+const GUN_SPECS = {
+  rifle: { cooldownMs: 140, damage: 25, shieldDamage: 10, scoreHit: 15 },
+  scatter: { cooldownMs: 520, damage: 30, shieldDamage: 12, scoreHit: 20 },
+  carbine: { cooldownMs: 90, damage: 14, shieldDamage: 6, scoreHit: 10 },
+  arc: { cooldownMs: 380, damage: 35, shieldDamage: 18, scoreHit: 25 },
+};
+
 const app = express();
 const publicDir = path.join(__dirname, "public");
 const publicIndex = path.join(publicDir, "index.html");
@@ -77,6 +84,13 @@ function sanitizeTeam(team) {
   return "FFA";
 }
 
+function sanitizeGun(gun) {
+  if (gun && Object.prototype.hasOwnProperty.call(GUN_SPECS, gun)) {
+    return gun;
+  }
+  return "rifle";
+}
+
 function broadcastToRoom(roomCode, payloadObj, excludeId = null) {
   const room = rooms.get(roomCode);
   if (!room) return;
@@ -140,12 +154,22 @@ wss.on("connection", (ws) => {
     if (msg.type === "join" || msg.type === "JOIN") {
       const code = sanitizeRoom(msg.room);
       if (!code || code.length < 3) {
-        ws.send(JSON.stringify({ type: "error", message: "Room code must be 3-6 characters." }));
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            message: "Room code must be 3-6 characters.",
+          })
+        );
         return;
       }
 
       if (!rooms.has(code) && rooms.size >= MAX_ROOMS) {
-        ws.send(JSON.stringify({ type: "error", message: "Server room limit reached." }));
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            message: "Server room limit reached.",
+          })
+        );
         return;
       }
 
@@ -157,11 +181,17 @@ wss.on("connection", (ws) => {
       const room = rooms.get(code);
 
       if (room.players.size >= MAX_PLAYERS_PER_ROOM) {
-        ws.send(JSON.stringify({ type: "error", message: "Room is full (max 6 players)." }));
+        ws.send(
+          JSON.stringify({
+            type: "error",
+            message: "Room is full (max 6 players).",
+          })
+        );
         return;
       }
 
-      const pData = msg.player && typeof msg.player === "object" ? msg.player : msg;
+      const pData =
+        msg.player && typeof msg.player === "object" ? msg.player : msg;
       ws.playerName = sanitizeName(pData.name || msg.name || "Ranger");
       ws.roomCode = code;
 
@@ -171,6 +201,7 @@ wss.on("connection", (ws) => {
         name: ws.playerName,
         team: sanitizeTeam(pData.team),
         mode: sanitizeMode(pData.mode),
+        gun: sanitizeGun(pData.gun || msg.gun),
         hp: 100,
         maxHp: 100,
         shield: false,
@@ -178,7 +209,10 @@ wss.on("connection", (ws) => {
         kills: 0,
         yaw: 0,
         pitch: 0,
-        color: typeof pData.color === "string" ? pData.color.slice(0, 12) : "#22d3ee",
+        color:
+          typeof pData.color === "string"
+            ? pData.color.slice(0, 12)
+            : "#22d3ee",
         lastShotAt: 0,
       };
       room.players.set(ws.clientId, playerRecord);
@@ -191,6 +225,7 @@ wss.on("connection", (ws) => {
             name: entry.name,
             team: entry.team,
             mode: entry.mode,
+            gun: entry.gun,
             hp: entry.hp,
             shield: entry.shield,
             score: entry.score,
@@ -221,6 +256,7 @@ wss.on("connection", (ws) => {
           name: playerRecord.name,
           team: playerRecord.team,
           mode: playerRecord.mode,
+          gun: playerRecord.gun,
           hp: playerRecord.hp,
           score: playerRecord.score,
           color: playerRecord.color,
@@ -245,12 +281,20 @@ wss.on("connection", (ws) => {
     if (!self) return;
 
     if (msg.type === "state" || msg.type === "STATE" || msg.type === "aim") {
-      const pData = msg.player && typeof msg.player === "object" ? msg.player : msg;
-      self.yaw = Number.isFinite(Number(pData.yaw)) ? Number(pData.yaw) : self.yaw;
-      self.pitch = Number.isFinite(Number(pData.pitch)) ? Number(pData.pitch) : self.pitch;
+      const pData =
+        msg.player && typeof msg.player === "object" ? msg.player : msg;
+      self.yaw = Number.isFinite(Number(pData.yaw))
+        ? Number(pData.yaw)
+        : self.yaw;
+      self.pitch = Number.isFinite(Number(pData.pitch))
+        ? Number(pData.pitch)
+        : self.pitch;
       self.shield = Boolean(pData.shield);
       self.mode = sanitizeMode(pData.mode || self.mode);
       self.team = sanitizeTeam(pData.team || self.team);
+      if (pData.gun || msg.gun) {
+        self.gun = sanitizeGun(pData.gun || msg.gun);
+      }
       if (typeof pData.color === "string" && pData.color) {
         self.color = pData.color.slice(0, 12);
       }
@@ -265,6 +309,7 @@ wss.on("connection", (ws) => {
             name: self.name,
             team: self.team,
             mode: self.mode,
+            gun: self.gun,
             hp: self.hp,
             shield: self.shield,
             score: self.score,
@@ -280,8 +325,12 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "shoot" || msg.type === "hit") {
+      const gun = sanitizeGun(msg.gun || self.gun);
+      self.gun = gun;
+      const spec = GUN_SPECS[gun];
+
       const now = Date.now();
-      if (now - self.lastShotAt < 140) return;
+      if (now - self.lastShotAt < spec.cooldownMs) return;
       self.lastShotAt = now;
 
       const targetId = typeof msg.targetId === "string" ? msg.targetId : null;
@@ -294,6 +343,7 @@ wss.on("connection", (ws) => {
           shooterId: ws.clientId,
           shooterName: self.name,
           team: self.team,
+          gun,
           yaw: Number(msg.yaw) || self.yaw,
           pitch: Number(msg.pitch) || self.pitch,
           targetId: target ? targetId : null,
@@ -304,7 +354,7 @@ wss.on("connection", (ws) => {
       if (!target || targetId === ws.clientId) return;
       if (self.team !== "FFA" && self.team === target.team) return;
 
-      const damage = target.shield ? 10 : 25;
+      const damage = target.shield ? spec.shieldDamage : spec.damage;
       target.hp = Math.max(0, target.hp - damage);
       let eliminated = false;
 
@@ -315,13 +365,14 @@ wss.on("connection", (ws) => {
         target.shield = false;
         eliminated = true;
       } else {
-        self.score += 15;
+        self.score += spec.scoreHit;
       }
 
       broadcastToRoom(ws.roomCode, {
         type: "hit",
         shooterId: ws.clientId,
         shooterName: self.name,
+        gun,
         targetId: target.id,
         targetName: target.name,
         damage,

@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Light Wars AR — Multiplayer Laser Tag</title>
+    <title>Light Wars AR — Multiplayer</title>
     <style>
       :root {
         --bg: #050914;
@@ -23,7 +23,8 @@
         -webkit-user-select: none;
         -webkit-tap-highlight-color: transparent;
       }
-      html, body {
+      html,
+      body {
         margin: 0;
         width: 100%;
         height: 100dvh;
@@ -53,7 +54,11 @@
         inset: 0;
         pointer-events: none;
         opacity: 0;
-        background: radial-gradient(circle, transparent 45%, rgba(244, 63, 94, 0.45) 100%);
+        background: radial-gradient(
+          circle,
+          transparent 45%,
+          rgba(244, 63, 94, 0.45) 100%
+        );
         transition: opacity 0.14s ease-out;
         z-index: 6;
       }
@@ -104,9 +109,22 @@
         font-weight: 700;
         pointer-events: auto;
       }
-      .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); display: inline-block; }
-      .dot.online { background: var(--emerald); }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--amber);
+        display: inline-block;
+      }
+      .dot.online {
+        background: var(--emerald);
+      }
       .btn-mini {
         background: rgba(30, 41, 59, 0.9);
         color: #e2e8f0;
@@ -116,6 +134,37 @@
         font-size: 11px;
         font-weight: 800;
         cursor: pointer;
+      }
+      #gun-bar {
+        position: fixed;
+        left: 50%;
+        bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px);
+        transform: translateX(-50%);
+        display: flex;
+        gap: 6px;
+        z-index: 12;
+        background: rgba(9, 15, 30, 0.78);
+        backdrop-filter: blur(10px);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 5px;
+      }
+      .gun-btn {
+        border: 1px solid transparent;
+        background: rgba(30, 41, 59, 0.72);
+        color: #e2e8f0;
+        border-radius: 10px;
+        padding: 6px 10px;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .gun-btn[aria-pressed="true"] {
+        background: rgba(34, 211, 238, 0.18);
+        border-color: var(--cyan);
+        color: #ecfeff;
+        box-shadow: 0 0 12px rgba(34, 211, 238, 0.28);
       }
       #feed {
         position: fixed;
@@ -183,15 +232,28 @@
       }
       .card {
         width: 100%;
-        max-width: 410px;
+        max-width: 440px;
         background: #0d1528;
         border: 1px solid rgba(129, 140, 248, 0.32);
         border-radius: 22px;
         padding: 20px;
       }
-      .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-      label { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #94a3b8; text-transform: uppercase; margin-bottom: 4px; }
-      input, select {
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      label {
+        display: block;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #94a3b8;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      input,
+      select {
         width: 100%;
         padding: 10px 12px;
         margin-bottom: 12px;
@@ -212,11 +274,71 @@
         font-weight: 900;
         cursor: pointer;
       }
-      .muted { font-size: 12px; color: #94a3b8; line-height: 1.45; margin: 0 0 12px; }
-      .err { color: #fb7185; font-size: 12px; font-weight: 700; min-height: 18px; margin-top: 8px; }
+      .muted {
+        font-size: 12px;
+        color: #94a3b8;
+        line-height: 1.45;
+        margin: 0 0 12px;
+      }
+      .err {
+        color: #fb7185;
+        font-size: 12px;
+        font-weight: 700;
+        min-height: 18px;
+        margin-top: 8px;
+      }
+
+      /* Required Landscape Gate */
+      #landscape-gate {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 12px;
+        padding: 24px;
+        text-align: center;
+        background: rgba(3, 7, 18, 0.96);
+        backdrop-filter: blur(14px);
+      }
+      body.is-portrait #landscape-gate {
+        display: flex;
+      }
+      .rotate-icon {
+        width: 68px;
+        height: 44px;
+        border: 3px solid var(--cyan);
+        border-radius: 10px;
+        box-shadow: 0 0 24px rgba(34, 211, 238, 0.35);
+      }
     </style>
   </head>
   <body>
+    <div
+      id="landscape-gate"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Rotate device to landscape"
+    >
+      <div class="rotate-icon" aria-hidden="true"></div>
+      <h2 style="margin: 0">Landscape Mode Required</h2>
+      <p class="muted" style="max-width: 320px">
+        Gameplay, aiming, and firing are paused in portrait. Rotate your device
+        horizontally to continue.
+      </p>
+      <button
+        id="btn-lock-landscape"
+        class="primary"
+        type="button"
+        style="max-width: 240px"
+      >
+        Lock Landscape
+      </button>
+      <div id="lock-status" class="muted" style="margin: 0"></div>
+    </div>
+
     <video id="camera-video" playsinline muted autoplay></video>
     <canvas id="ar-canvas"></canvas>
     <div id="hit-flash"></div>
@@ -231,8 +353,13 @@
           <span id="hud-room">ROOM ----</span>
           <span>·</span>
           <span id="hud-players">1P</span>
+          <span>·</span>
+          <span id="hud-gun">BLASTER RIFLE</span>
         </div>
-        <div class="row" style="margin-top:4px;font-variant-numeric:tabular-nums;">
+        <div
+          class="row"
+          style="margin-top: 4px; font-variant-numeric: tabular-nums"
+        >
           <span>HP <strong id="hud-hp">100</strong></span>
           <span>AMMO <strong id="hud-ammo">12/12</strong></span>
           <span>SCORE <strong id="hud-score">0</strong></span>
@@ -240,12 +367,44 @@
         </div>
       </div>
       <div class="row pill">
-        <button id="btn-recenter" class="btn-mini" type="button">Recenter</button>
+        <button id="btn-recenter" class="btn-mini" type="button">
+          Recenter
+        </button>
         <button id="btn-lobby" class="btn-mini" type="button">Lobby</button>
       </div>
     </div>
 
     <div id="feed"></div>
+
+    <div id="gun-bar" role="group" aria-label="Choose weapon">
+      <button
+        class="gun-btn"
+        type="button"
+        data-gun="rifle"
+        aria-pressed="true"
+      >
+        Blaster Rifle
+      </button>
+      <button
+        class="gun-btn"
+        type="button"
+        data-gun="scatter"
+        aria-pressed="false"
+      >
+        Heavy Scatter
+      </button>
+      <button
+        class="gun-btn"
+        type="button"
+        data-gun="carbine"
+        aria-pressed="false"
+      >
+        Rapid Carbine
+      </button>
+      <button class="gun-btn" type="button" data-gun="arc" aria-pressed="false">
+        Arc Pulse
+      </button>
+    </div>
 
     <div class="controls">
       <button id="btn-reload" class="ctrl" type="button">RELOAD</button>
@@ -255,9 +414,10 @@
 
     <div id="lobby">
       <div class="card">
-        <h2 style="margin:0 0 4px;">Light Wars AR</h2>
+        <h2 style="margin: 0 0 4px">Light Wars AR</h2>
         <p class="muted">
-          Auto-detects Android WebXR AR and falls back to rear camera + gyro/touch on iPhone. Drag anywhere on the view to aim.
+          Landscape-locked multiplayer tracer combat. Auto-detects Android WebXR
+          AR and falls back to rear camera + gyro/touch on iPhone.
         </p>
         <div class="grid-2">
           <div>
@@ -266,7 +426,12 @@
           </div>
           <div>
             <label for="inp-room">Room Code</label>
-            <input id="inp-room" value="LASR" maxlength="6" style="text-transform:uppercase;font-weight:800;" />
+            <input
+              id="inp-room"
+              value="LASR"
+              maxlength="6"
+              style="text-transform: uppercase; font-weight: 800"
+            />
           </div>
         </div>
         <div class="grid-2">
@@ -279,17 +444,95 @@
             </select>
           </div>
           <div>
-            <label for="inp-relay">Relay (optional)</label>
-            <input id="inp-relay" placeholder="wss://host.up.railway.app" />
+            <label for="sel-gun">Starting Gun</label>
+            <select id="sel-gun">
+              <option value="rifle">Blaster Rifle</option>
+              <option value="scatter">Heavy Scatter</option>
+              <option value="carbine">Rapid Carbine</option>
+              <option value="arc">Arc Pulse</option>
+            </select>
           </div>
         </div>
-        <button id="btn-join" class="primary" type="button">Enable Camera & Join Room</button>
+        <div>
+          <label for="inp-relay">Relay (optional)</label>
+          <input id="inp-relay" placeholder="wss://host.up.railway.app" />
+        </div>
+        <button id="btn-join" class="primary" type="button">
+          Enable Camera & Join Room
+        </button>
         <div id="lobby-err" class="err"></div>
       </div>
     </div>
 
     <script>
       (() => {
+        const GUNS = {
+          rifle: {
+            key: "rifle",
+            label: "Blaster Rifle",
+            mag: 12,
+            reloadMs: 900,
+            cooldownMs: 190,
+            pellets: 1,
+            spreadYaw: 0.012,
+            spreadPitch: 0.008,
+            damage: 25,
+            hitRadius: 0.22,
+            color: "#38bdf8",
+            trailLen: 46,
+            speed: 0.085,
+            style: "bolt",
+          },
+          scatter: {
+            key: "scatter",
+            label: "Heavy Scatter",
+            mag: 6,
+            reloadMs: 1350,
+            cooldownMs: 620,
+            pellets: 5,
+            spreadYaw: 0.14,
+            spreadPitch: 0.08,
+            damage: 12,
+            hitRadius: 0.25,
+            color: "#fbbf24",
+            trailLen: 26,
+            speed: 0.072,
+            style: "pellet",
+          },
+          carbine: {
+            key: "carbine",
+            label: "Rapid Carbine",
+            mag: 24,
+            reloadMs: 1050,
+            cooldownMs: 145,
+            pellets: 1,
+            spreadYaw: 0.032,
+            spreadPitch: 0.022,
+            damage: 14,
+            hitRadius: 0.21,
+            color: "#34d399",
+            trailLen: 34,
+            speed: 0.098,
+            style: "bolt",
+          },
+          arc: {
+            key: "arc",
+            label: "Arc Pulse",
+            mag: 8,
+            reloadMs: 1200,
+            cooldownMs: 460,
+            pellets: 1,
+            spreadYaw: 0.018,
+            spreadPitch: 0.014,
+            damage: 35,
+            hitRadius: 0.27,
+            color: "#c084fc",
+            trailLen: 54,
+            speed: 0.068,
+            style: "arc",
+          },
+        };
+
         const videoEl = document.getElementById("camera-video");
         const canvas = document.getElementById("ar-canvas");
         const ctx = canvas.getContext("2d");
@@ -297,6 +540,8 @@
         const errEl = document.getElementById("lobby-err");
         const hitFlash = document.getElementById("hit-flash");
         const feedEl = document.getElementById("feed");
+        const lockStatusEl = document.getElementById("lock-status");
+        const selGunEl = document.getElementById("sel-gun");
 
         const state = {
           id: null,
@@ -305,10 +550,12 @@
           name: "Ranger1",
           team: "FFA",
           mode: "gyro-fallback",
+          gun: "rifle",
           hp: 100,
-          ammo: 12,
-          maxAmmo: 12,
+          ammo: GUNS.rifle.mag,
+          maxAmmo: GUNS.rifle.mag,
           reloading: false,
+          reloadTimer: null,
           shield: false,
           score: 0,
           kills: 0,
@@ -316,8 +563,11 @@
           pitch: 0,
           yawOffset: 0,
           flash: 0,
+          isLandscape: true,
+          lastShotAt: 0,
           peers: new Map(),
-          beams: [],
+          projectiles: [],
+          sparks: [],
           drones: [
             { id: "d1", yaw: -0.5, pitch: 0.04, hp: 50 },
             { id: "d2", yaw: 0.5, pitch: -0.05, hp: 50 },
@@ -329,13 +579,223 @@
         let drag = null;
         let lastAimSent = 0;
 
+        /* --- Synthesized Web Audio (unlocked on first tap, per-gun profile) --- */
+        let audioCtx = null;
+        let noiseBuffer = null;
+
+        function unlockAudio() {
+          if (!audioCtx) {
+            const AudioContext =
+              window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return null;
+            audioCtx = new AudioContext();
+          }
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => {});
+          }
+          if (!noiseBuffer && audioCtx) {
+            const len = Math.floor(audioCtx.sampleRate * 0.4);
+            noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+          }
+          return audioCtx;
+        }
+
+        function playGunSound(gunKey) {
+          const ctxAudio = unlockAudio();
+          if (!ctxAudio) return;
+          const now = ctxAudio.currentTime;
+
+          if (gunKey === "rifle") {
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(620, now);
+            osc.frequency.exponentialRampToValueAtTime(125, now + 0.13);
+            gain.gain.setValueAtTime(0.22, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(gain).connect(ctxAudio.destination);
+            osc.start(now);
+            osc.stop(now + 0.15);
+          } else if (gunKey === "scatter") {
+            const noise = ctxAudio.createBufferSource();
+            noise.buffer = noiseBuffer;
+            const filter = ctxAudio.createBiquadFilter();
+            filter.type = "lowpass";
+            filter.frequency.setValueAtTime(1800, now);
+            filter.frequency.exponentialRampToValueAtTime(190, now + 0.28);
+            const gain = ctxAudio.createGain();
+            gain.gain.setValueAtTime(0.42, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+            noise.connect(filter).connect(gain).connect(ctxAudio.destination);
+            noise.start(now);
+
+            const thump = ctxAudio.createOscillator();
+            const thumpGain = ctxAudio.createGain();
+            thump.type = "sine";
+            thump.frequency.setValueAtTime(150, now);
+            thump.frequency.exponentialRampToValueAtTime(42, now + 0.2);
+            thumpGain.gain.setValueAtTime(0.32, now);
+            thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+            thump.connect(thumpGain).connect(ctxAudio.destination);
+            thump.start(now);
+            thump.stop(now + 0.22);
+          } else if (gunKey === "carbine") {
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(840, now);
+            osc.frequency.exponentialRampToValueAtTime(220, now + 0.075);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.connect(gain).connect(ctxAudio.destination);
+            osc.start(now);
+            osc.stop(now + 0.085);
+          } else if (gunKey === "arc") {
+            const osc = ctxAudio.createOscillator();
+            const lfo = ctxAudio.createOscillator();
+            const lfoGain = ctxAudio.createGain();
+            const gain = ctxAudio.createGain();
+            osc.type = "square";
+            osc.frequency.setValueAtTime(360, now);
+            osc.frequency.exponentialRampToValueAtTime(920, now + 0.09);
+            osc.frequency.exponentialRampToValueAtTime(180, now + 0.24);
+            lfo.type = "sine";
+            lfo.frequency.setValueAtTime(48, now);
+            lfoGain.gain.setValueAtTime(180, now);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            lfo.connect(lfoGain).connect(osc.frequency);
+            osc.connect(gain).connect(ctxAudio.destination);
+            lfo.start(now);
+            osc.start(now);
+            lfo.stop(now + 0.26);
+            osc.stop(now + 0.26);
+          }
+        }
+
+        function playEquipSound(gunKey) {
+          const ctxAudio = unlockAudio();
+          if (!ctxAudio) return;
+          const now = ctxAudio.currentTime;
+          const osc = ctxAudio.createOscillator();
+          const gain = ctxAudio.createGain();
+          const base =
+            gunKey === "scatter"
+              ? 210
+              : gunKey === "arc"
+              ? 540
+              : gunKey === "carbine"
+              ? 460
+              : 340;
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(base, now);
+          osc.frequency.exponentialRampToValueAtTime(base * 1.35, now + 0.06);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+          osc.connect(gain).connect(ctxAudio.destination);
+          osc.start(now);
+          osc.stop(now + 0.075);
+        }
+
+        function playReloadSound() {
+          const ctxAudio = unlockAudio();
+          if (!ctxAudio) return;
+          const now = ctxAudio.currentTime;
+          [0, 0.14].forEach((offset, idx) => {
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.type = "square";
+            osc.frequency.setValueAtTime(idx === 0 ? 280 : 420, now + offset);
+            gain.gain.setValueAtTime(0.08, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.06);
+            osc.connect(gain).connect(ctxAudio.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.065);
+          });
+        }
+
+        addEventListener("pointerdown", unlockAudio, { passive: true });
+
+        /* --- Required Landscape Gate --- */
+        function syncOrientation() {
+          const landscape = innerWidth > innerHeight;
+          state.isLandscape = landscape;
+          document.body.classList.toggle("is-portrait", !landscape);
+          if (!landscape) {
+            state.shield = false;
+            drag = null;
+          }
+        }
+
+        async function requestLandscapeLock() {
+          unlockAudio();
+          try {
+            if (screen.orientation?.lock) {
+              await screen.orientation.lock("landscape");
+              lockStatusEl.textContent = "Landscape locked.";
+            } else {
+              lockStatusEl.textContent =
+                "Rotate your device horizontally to continue.";
+            }
+          } catch {
+            lockStatusEl.textContent =
+              "Browser blocks auto-lock here; rotate horizontally to play.";
+          }
+          syncOrientation();
+        }
+
+        document
+          .getElementById("btn-lock-landscape")
+          .addEventListener("click", requestLandscapeLock);
+        addEventListener("resize", () => {
+          syncOrientation();
+          resize();
+        });
+        addEventListener("orientationchange", () => {
+          setTimeout(syncOrientation, 60);
+        });
+        syncOrientation();
+
+        /* --- Weapon Switching --- */
+        function setGun(key, silent = false) {
+          const spec = GUNS[key] || GUNS.rifle;
+          state.gun = spec.key;
+          state.maxAmmo = spec.mag;
+          state.ammo = spec.mag;
+          state.reloading = false;
+          if (state.reloadTimer) {
+            clearTimeout(state.reloadTimer);
+            state.reloadTimer = null;
+          }
+          selGunEl.value = spec.key;
+          document.querySelectorAll(".gun-btn").forEach((btn) => {
+            btn.setAttribute(
+              "aria-pressed",
+              String(btn.dataset.gun === spec.key)
+            );
+          });
+          document.getElementById("hud-gun").textContent =
+            spec.label.toUpperCase();
+          if (!silent) {
+            playEquipSound(spec.key);
+            pushFeed(`Equipped ${spec.label}`);
+          }
+          updateHud();
+        }
+
+        document.querySelectorAll(".gun-btn").forEach((btn) => {
+          btn.addEventListener("click", () => setGun(btn.dataset.gun));
+        });
+        selGunEl.addEventListener("change", () => setGun(selGunEl.value));
+
         function resize() {
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           canvas.width = innerWidth * dpr;
           canvas.height = innerHeight * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
-        addEventListener("resize", resize);
         resize();
 
         function pushFeed(text) {
@@ -348,10 +808,16 @@
         }
 
         function updateHud() {
-          document.getElementById("hud-room").textContent = `ROOM ${state.room}`;
-          document.getElementById("hud-players").textContent = `${1 + state.peers.size}P`;
+          document.getElementById(
+            "hud-room"
+          ).textContent = `ROOM ${state.room}`;
+          document.getElementById("hud-players").textContent = `${
+            1 + state.peers.size
+          }P`;
           document.getElementById("hud-hp").textContent = state.hp;
-          document.getElementById("hud-ammo").textContent = state.reloading ? "RLD..." : `${state.ammo}/${state.maxAmmo}`;
+          document.getElementById("hud-ammo").textContent = state.reloading
+            ? "RLD..."
+            : `${state.ammo}/${state.maxAmmo}`;
           document.getElementById("hud-score").textContent = state.score;
           document.getElementById("hud-kills").textContent = state.kills;
         }
@@ -374,7 +840,9 @@
         async function initTracking() {
           const supportsXrAr =
             navigator.xr &&
-            (await navigator.xr.isSessionSupported("immersive-ar").catch(() => false));
+            (await navigator.xr
+              .isSessionSupported("immersive-ar")
+              .catch(() => false));
           state.mode = supportsXrAr ? "webxr-ar" : "gyro-fallback";
 
           if (navigator.mediaDevices?.getUserMedia && !videoEl.srcObject) {
@@ -396,16 +864,23 @@
         addEventListener(
           "deviceorientation",
           (e) => {
-            if (e.alpha == null || e.beta == null) return;
+            if (!state.isLandscape || e.alpha == null || e.beta == null) return;
             state.yaw = ((e.alpha - state.yawOffset) * Math.PI) / 180;
-            state.pitch = Math.max(-0.7, Math.min(0.7, ((e.beta - 75) * Math.PI) / 180));
+            state.pitch = Math.max(
+              -0.7,
+              Math.min(0.7, ((e.beta - 75) * Math.PI) / 180)
+            );
           },
           { passive: true }
         );
 
         function connectRelay() {
           if (reconnectTimer) clearTimeout(reconnectTimer);
-          if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+          if (
+            ws &&
+            (ws.readyState === WebSocket.OPEN ||
+              ws.readyState === WebSocket.CONNECTING)
+          ) {
             ws.close();
           }
           const url = resolveWsUrl();
@@ -451,19 +926,24 @@
               if (!p || p.id === state.id) return;
               state.peers.set(p.id, { ...(state.peers.get(p.id) || {}), ...p });
             } else if (msg.type === "shot") {
-              state.beams.push({ yaw: msg.yaw, pitch: msg.pitch, life: 1, color: "#38bdf8" });
+              spawnTracerBurst(msg.gun || "rifle", msg.yaw, msg.pitch, true);
             } else if (msg.type === "hit") {
               if (msg.targetId === state.id) {
                 state.hp = msg.hp;
                 state.shield = msg.shield;
                 hitFlash.style.opacity = "1";
                 setTimeout(() => (hitFlash.style.opacity = "0"), 140);
-                if (msg.eliminated) pushFeed(`Eliminated by ${msg.shooterName}`);
+                if (msg.eliminated)
+                  pushFeed(`Eliminated by ${msg.shooterName}`);
               }
               if (msg.shooterId === state.id) {
                 state.score = msg.score;
                 state.kills = msg.kills;
-                pushFeed(msg.eliminated ? `Eliminated ${msg.targetName}!` : `Hit ${msg.targetName}`);
+                pushFeed(
+                  msg.eliminated
+                    ? `Eliminated ${msg.targetName}!`
+                    : `Hit ${msg.targetName}`
+                );
               }
               const peer = state.peers.get(msg.targetId);
               if (peer) {
@@ -482,41 +962,96 @@
           });
         }
 
+        function spawnTracerBurst(
+          gunKey,
+          baseYaw,
+          basePitch,
+          isRemote = false
+        ) {
+          const spec = GUNS[gunKey] || GUNS.rifle;
+          for (let i = 0; i < spec.pellets; i++) {
+            const yaw = baseYaw + (Math.random() - 0.5) * spec.spreadYaw;
+            const pitch = basePitch + (Math.random() - 0.5) * spec.spreadPitch;
+            state.projectiles.push({
+              yaw,
+              pitch,
+              t: 0,
+              speed: spec.speed,
+              trailLen: spec.trailLen,
+              color: isRemote ? "#94a3b8" : spec.color,
+              style: spec.style,
+              fromRemote: isRemote,
+            });
+          }
+        }
+
+        function spawnSparks(yaw, pitch, color) {
+          for (let i = 0; i < 8; i++) {
+            const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.4;
+            state.sparks.push({
+              yaw,
+              pitch,
+              vx: Math.cos(angle) * (0.015 + Math.random() * 0.025),
+              vy: Math.sin(angle) * (0.015 + Math.random() * 0.025),
+              life: 1,
+              color,
+            });
+          }
+        }
+
         function reload() {
+          if (!state.isLandscape) return;
           if (state.reloading || state.ammo === state.maxAmmo) return;
+          const spec = GUNS[state.gun] || GUNS.rifle;
           state.reloading = true;
+          playReloadSound();
           updateHud();
-          setTimeout(() => {
+          state.reloadTimer = setTimeout(() => {
             state.ammo = state.maxAmmo;
             state.reloading = false;
+            state.reloadTimer = null;
             updateHud();
-          }, 900);
+          }, spec.reloadMs);
         }
 
         function fire() {
+          if (!state.isLandscape) return;
+          const spec = GUNS[state.gun] || GUNS.rifle;
+          const now = performance.now();
+          if (now - state.lastShotAt < spec.cooldownMs) return;
           if (state.reloading || state.ammo <= 0) return reload();
+
+          state.lastShotAt = now;
           state.ammo -= 1;
           state.flash = 1;
-          state.beams.push({ yaw: state.yaw, pitch: state.pitch, life: 1, color: "#fb7185" });
+          playGunSound(spec.key);
+          spawnTracerBurst(spec.key, state.yaw, state.pitch, false);
           updateHud();
 
           for (const d of state.drones) {
-            if (Math.hypot(angleDiff(d.yaw, state.yaw), d.pitch - state.pitch) < 0.22) {
-              d.hp -= 25;
+            if (
+              Math.hypot(angleDiff(d.yaw, state.yaw), d.pitch - state.pitch) <
+              spec.hitRadius
+            ) {
+              d.hp -= spec.damage;
+              spawnSparks(d.yaw, d.pitch, spec.color);
               if (d.hp <= 0) {
                 d.hp = 50;
                 d.yaw = (Math.random() - 0.5) * 1.6;
                 state.score += 50;
-                pushFeed("Drone destroyed (+50)");
+                pushFeed(`Drone destroyed with ${spec.label} (+50)`);
                 updateHud();
               }
             }
           }
 
           let bestTarget = null;
-          let bestDist = 0.24;
+          let bestDist = spec.hitRadius + 0.02;
           for (const [peerId, p] of state.peers.entries()) {
-            const dist = Math.hypot(angleDiff(p.yaw || 0, state.yaw), (p.pitch || 0) - state.pitch);
+            const dist = Math.hypot(
+              angleDiff(p.yaw || 0, state.yaw),
+              (p.pitch || 0) - state.pitch
+            );
             if (dist < bestDist) {
               bestDist = dist;
               bestTarget = peerId;
@@ -527,6 +1062,7 @@
             ws.send(
               JSON.stringify({
                 type: "shoot",
+                gun: spec.key,
                 yaw: state.yaw,
                 pitch: state.pitch,
                 targetId: bestTarget,
@@ -546,6 +1082,7 @@
         document.getElementById("btn-fire").addEventListener("click", fire);
         const shieldBtn = document.getElementById("btn-shield");
         shieldBtn.addEventListener("pointerdown", () => {
+          if (!state.isLandscape) return;
           state.shield = true;
           shieldBtn.style.outline = "2px solid #fff";
         });
@@ -556,40 +1093,108 @@
         addEventListener("pointerup", releaseShield);
         addEventListener("pointercancel", releaseShield);
 
-        document.getElementById("btn-recenter").addEventListener("click", () => {
-          state.yawOffset += (state.yaw * 180) / Math.PI;
-          pushFeed("Aim recentered");
-        });
+        document
+          .getElementById("btn-recenter")
+          .addEventListener("click", () => {
+            state.yawOffset += (state.yaw * 180) / Math.PI;
+            pushFeed("Aim recentered");
+          });
         document.getElementById("btn-lobby").addEventListener("click", () => {
           lobbyEl.style.display = "flex";
         });
 
         addEventListener("pointerdown", (e) => {
-          if (e.target.closest("button, .card, .pill")) return;
+          if (!state.isLandscape) return;
+          if (e.target.closest("button, .card, .pill, #gun-bar")) return;
           drag = { x: e.clientX, y: e.clientY };
         });
         addEventListener("pointermove", (e) => {
-          if (!drag) return;
+          if (!state.isLandscape || !drag) return;
           state.yaw += (e.clientX - drag.x) * 0.006;
-          state.pitch = Math.max(-0.7, Math.min(0.7, state.pitch - (e.clientY - drag.y) * 0.005));
+          state.pitch = Math.max(
+            -0.7,
+            Math.min(0.7, state.pitch - (e.clientY - drag.y) * 0.005)
+          );
           drag = { x: e.clientX, y: e.clientY };
         });
         addEventListener("pointerup", () => (drag = null));
 
-        document.getElementById("btn-join").addEventListener("click", async () => {
-          errEl.textContent = "";
-          state.name = document.getElementById("inp-name").value.trim() || "Ranger1";
-          state.room = (document.getElementById("inp-room").value.trim().toUpperCase() || "LASR").slice(0, 6);
-          state.team = document.getElementById("sel-mode").value;
-          try {
-            await initTracking();
-          } catch (err) {
-            errEl.textContent = err.message || "Camera/gyro unavailable; touch aim enabled.";
+        document
+          .getElementById("btn-join")
+          .addEventListener("click", async () => {
+            errEl.textContent = "";
+            unlockAudio();
+            await requestLandscapeLock();
+            state.name =
+              document.getElementById("inp-name").value.trim() || "Ranger1";
+            state.room = (
+              document.getElementById("inp-room").value.trim().toUpperCase() ||
+              "LASR"
+            ).slice(0, 6);
+            state.team = document.getElementById("sel-mode").value;
+            setGun(selGunEl.value, true);
+            try {
+              await initTracking();
+            } catch (err) {
+              errEl.textContent =
+                err.message || "Camera/gyro unavailable; touch aim enabled.";
+            }
+            connectRelay();
+            lobbyEl.style.display = "none";
+            updateHud();
+          });
+
+        function drawProjectile(p, cx, cy) {
+          const tx = cx + angleDiff(p.yaw, state.yaw) * 620;
+          const ty = cy - (p.pitch - state.pitch) * 520;
+          const muzzleX = p.fromRemote
+            ? tx - 90
+            : cx + (p.yaw - state.yaw) * 140;
+          const muzzleY = p.fromRemote ? ty + 40 : innerHeight - 16;
+
+          const curX = muzzleX + (tx - muzzleX) * Math.min(1, p.t);
+          const curY = muzzleY + (ty - muzzleY) * Math.min(1, p.t);
+          const tailT = Math.max(0, p.t - 0.16);
+          const tailX = muzzleX + (tx - muzzleX) * tailT;
+          const tailY = muzzleY + (ty - muzzleY) * tailT;
+
+          ctx.save();
+          ctx.strokeStyle = p.color;
+          ctx.globalAlpha = Math.max(0, 1 - Math.max(0, p.t - 0.75) * 4);
+
+          if (p.style === "arc") {
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            const segs = 5;
+            for (let i = 0; i <= segs; i++) {
+              const frac = i / segs;
+              const px =
+                tailX +
+                (curX - tailX) * frac +
+                (i > 0 && i < segs ? (Math.random() - 0.5) * 14 : 0);
+              const py =
+                tailY +
+                (curY - tailY) * frac +
+                (i > 0 && i < segs ? (Math.random() - 0.5) * 14 : 0);
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+          } else {
+            ctx.lineWidth = p.style === "pellet" ? 3 : 5;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(tailX, tailY);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
           }
-          connectRelay();
-          lobbyEl.style.display = "none";
-          updateHud();
-        });
+
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(curX, curY, p.style === "arc" ? 6 : 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         function loop(now) {
           ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -628,23 +1233,44 @@
             ctx.fillText(`${p.name} (${p.hp})`, sx, sy - 40);
           }
 
-          for (let i = state.beams.length - 1; i >= 0; i--) {
-            const b = state.beams[i];
-            const sx = cx + angleDiff(b.yaw, state.yaw) * 620;
-            const sy = cy - (b.pitch - state.pitch) * 520;
-            ctx.strokeStyle = b.color;
-            ctx.globalAlpha = b.life;
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.moveTo(cx, innerHeight);
-            ctx.lineTo(sx, sy);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-            b.life -= 0.12;
-            if (b.life <= 0) state.beams.splice(i, 1);
+          for (let i = state.projectiles.length - 1; i >= 0; i--) {
+            const pr = state.projectiles[i];
+            drawProjectile(pr, cx, cy);
+            if (state.isLandscape) {
+              pr.t += pr.speed;
+              if (pr.t >= 1.1) {
+                if (!pr.fromRemote) {
+                  spawnSparks(pr.yaw, pr.pitch, pr.color);
+                }
+                state.projectiles.splice(i, 1);
+              }
+            }
           }
 
-          if (ws && ws.readyState === WebSocket.OPEN && now - lastAimSent > 80) {
+          for (let i = state.sparks.length - 1; i >= 0; i--) {
+            const sp = state.sparks[i];
+            const sx = cx + angleDiff(sp.yaw, state.yaw) * 620 + sp.vx * 500;
+            const sy = cy - (sp.pitch - state.pitch) * 520 - sp.vy * 500;
+            ctx.fillStyle = sp.color;
+            ctx.globalAlpha = sp.life;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            if (state.isLandscape) {
+              sp.yaw += sp.vx * 0.12;
+              sp.pitch += sp.vy * 0.12;
+              sp.life -= 0.08;
+              if (sp.life <= 0) state.sparks.splice(i, 1);
+            }
+          }
+
+          if (
+            state.isLandscape &&
+            ws &&
+            ws.readyState === WebSocket.OPEN &&
+            now - lastAimSent > 80
+          ) {
             lastAimSent = now;
             ws.send(
               JSON.stringify({
