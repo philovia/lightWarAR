@@ -10,32 +10,23 @@
     <style>
       :root {
         --bg: #050914;
-        --panel: rgba(11, 23, 38, 0.76);
-        --panel-strong: rgba(15, 31, 50, 0.88);
-        --border: rgba(56, 189, 248, 0.42);
+        --panel: rgba(29, 39, 52, 0.84);
+        --panel-strong: rgba(34, 46, 61, 0.92);
+        --border: rgba(148, 163, 184, 0.38);
         --cyan: #38bdf8;
         --cyan-bright: #7dd3fc;
         --rose: #fb7185;
-        --fire-red: #dc2626;
         --emerald: #34d399;
         --amber: #fbbf24;
-        --chamfer: polygon(
-          10px 0,
-          calc(100% - 10px) 0,
-          100% 10px,
-          100% calc(100% - 10px),
-          calc(100% - 10px) 100%,
-          10px 100%,
-          0 calc(100% - 10px),
-          0 10px
-        );
       }
+
       * {
         box-sizing: border-box;
         user-select: none;
         -webkit-user-select: none;
         -webkit-tap-highlight-color: transparent;
       }
+
       html,
       body {
         margin: 0;
@@ -47,6 +38,7 @@
         font-family: Inter, system-ui, -apple-system, sans-serif;
         touch-action: none;
       }
+
       #camera-video {
         position: fixed;
         inset: 0;
@@ -54,7 +46,18 @@
         height: 100%;
         object-fit: cover;
         background: #060b18;
+        z-index: 1;
       }
+
+      #backdrop-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 2;
+      }
+
       #ar-canvas {
         position: fixed;
         inset: 0;
@@ -63,6 +66,7 @@
         pointer-events: none;
         z-index: 4;
       }
+
       #hit-flash {
         position: fixed;
         inset: 0;
@@ -82,51 +86,52 @@
         position: fixed;
         left: 50%;
         top: 50%;
-        width: 84px;
-        height: 84px;
+        width: 92px;
+        height: 92px;
         transform: translate(-50%, -50%);
         pointer-events: none;
         z-index: 8;
-        filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
+        filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.45));
+        transition: transform 0.08s ease-out;
       }
       #reticle .ring-outer {
         position: absolute;
-        inset: 6px;
-        border: 2px solid rgba(125, 211, 252, 0.88);
+        inset: 14px;
+        border: 2.5px solid rgba(103, 232, 249, 0.92);
         border-radius: 50%;
-        box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.25);
+        box-shadow: inset 0 0 10px rgba(56, 189, 248, 0.2);
       }
       #reticle .tick {
         position: absolute;
-        background: rgba(125, 211, 252, 0.92);
+        background: rgba(103, 232, 249, 0.95);
         border-radius: 2px;
       }
       #reticle .tick-n {
         left: 50%;
-        top: 0;
-        width: 2.5px;
-        height: 18px;
+        top: 1px;
+        width: 3px;
+        height: 22px;
         transform: translateX(-50%);
       }
       #reticle .tick-s {
         left: 50%;
-        bottom: 0;
-        width: 2.5px;
-        height: 18px;
+        bottom: 1px;
+        width: 3px;
+        height: 22px;
         transform: translateX(-50%);
       }
       #reticle .tick-w {
-        left: 0;
+        left: 1px;
         top: 50%;
-        width: 18px;
-        height: 2.5px;
+        width: 22px;
+        height: 3px;
         transform: translateY(-50%);
       }
       #reticle .tick-e {
-        right: 0;
+        right: 1px;
         top: 50%;
-        width: 18px;
-        height: 2.5px;
+        width: 22px;
+        height: 3px;
         transform: translateY(-50%);
       }
       #reticle .dot-center {
@@ -144,13 +149,13 @@
       /* Top HUD */
       .hud-top {
         position: fixed;
-        top: max(10px, env(safe-area-inset-top));
-        left: 12px;
-        right: 12px;
+        top: max(14px, env(safe-area-inset-top));
+        left: 18px;
+        right: 18px;
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        gap: 10px;
+        gap: 12px;
         z-index: 12;
         pointer-events: none;
       }
@@ -159,27 +164,19 @@
         background: var(--panel);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
-        clip-path: var(--chamfer);
-        padding: 9px 14px;
-        font-size: 12px;
+        border: 1.5px solid var(--border);
+        border-radius: 14px;
+        padding: 11px 18px;
+        font-size: 13px;
         font-weight: 800;
         letter-spacing: 0.04em;
         pointer-events: auto;
-        box-shadow: inset 0 0 0 1px var(--border),
-          0 8px 24px rgba(2, 6, 23, 0.45);
-      }
-      .hud-frame::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border: 1.5px solid rgba(56, 189, 248, 0.55);
-        clip-path: var(--chamfer);
-        pointer-events: none;
+        box-shadow: 0 8px 24px rgba(2, 6, 23, 0.42);
       }
       .row {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 8px;
         flex-wrap: wrap;
       }
       .status-online {
@@ -191,72 +188,54 @@
       .sep {
         color: rgba(148, 163, 184, 0.65);
       }
-      .hp-bar-wrap {
-        width: 58px;
-        height: 8px;
-        background: rgba(15, 23, 42, 0.9);
-        border: 1px solid rgba(125, 211, 252, 0.45);
-        border-radius: 2px;
-        overflow: hidden;
-        display: inline-block;
-        vertical-align: middle;
-      }
-      .hp-bar-fill {
-        height: 100%;
-        width: 100%;
-        background: linear-gradient(90deg, #0ea5e9, #38bdf8);
-        transition: width 0.18s ease;
-      }
       .hud-actions {
         display: flex;
-        gap: 8px;
+        gap: 10px;
         pointer-events: auto;
       }
       .btn-hud {
         background: var(--panel-strong);
         color: #f1f5f9;
-        border: 1.5px solid rgba(125, 211, 252, 0.55);
-        clip-path: polygon(
-          7px 0,
-          100% 0,
-          100% calc(100% - 7px),
-          calc(100% - 7px) 100%,
-          0 100%,
-          0 7px
-        );
-        padding: 9px 15px;
-        font-size: 12px;
-        font-weight: 900;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
+        border: 1.5px solid rgba(148, 163, 184, 0.44);
+        border-radius: 12px;
+        padding: 11px 18px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
         cursor: pointer;
+        box-shadow: 0 6px 18px rgba(2, 6, 23, 0.38);
+      }
+      .btn-hud:hover {
+        border-color: var(--cyan-bright);
+        color: #e0f2fe;
       }
 
       /* Weapon Bar */
       #gun-bar {
         position: fixed;
         left: 50%;
-        bottom: calc(max(12px, env(safe-area-inset-bottom)) + 68px);
+        bottom: calc(max(18px, env(safe-area-inset-bottom)) + 74px);
         transform: translateX(-50%);
         display: grid;
-        grid-template-columns: repeat(4, minmax(86px, 1fr));
-        gap: 2px;
+        grid-template-columns: repeat(4, minmax(84px, 1fr));
+        gap: 4px;
         z-index: 12;
-        background: rgba(9, 20, 34, 0.84);
+        background: rgba(24, 34, 48, 0.84);
         backdrop-filter: blur(10px);
-        border: 1.5px solid rgba(56, 189, 248, 0.5);
-        border-radius: 8px;
-        padding: 3px;
-        box-shadow: 0 8px 24px rgba(2, 6, 23, 0.55);
+        border: 1.5px solid rgba(148, 163, 184, 0.38);
+        border-radius: 12px;
+        padding: 4px;
+        box-shadow: 0 8px 24px rgba(2, 6, 23, 0.48);
+        max-width: calc(100vw - 36px);
       }
       .gun-btn {
         border: 1px solid transparent;
-        background: rgba(15, 28, 46, 0.72);
+        background: rgba(15, 28, 46, 0.58);
         color: #cbd5e1;
-        border-radius: 5px;
-        padding: 6px 8px;
+        border-radius: 8px;
+        padding: 5px 9px;
         font-size: 10px;
-        font-weight: 900;
+        font-weight: 800;
         letter-spacing: 0.05em;
         text-transform: uppercase;
         cursor: pointer;
@@ -267,8 +246,8 @@
         gap: 2px;
       }
       .gun-btn svg {
-        width: 28px;
-        height: 12px;
+        width: 26px;
+        height: 11px;
         fill: currentColor;
         opacity: 0.85;
       }
@@ -276,14 +255,14 @@
         background: rgba(14, 165, 233, 0.24);
         border-color: var(--cyan-bright);
         color: #e0f2fe;
-        box-shadow: inset 0 0 10px rgba(56, 189, 248, 0.35);
+        box-shadow: inset 0 0 10px rgba(56, 189, 248, 0.3);
       }
 
       /* Kill / Event Feed */
       #feed {
         position: fixed;
-        top: calc(max(10px, env(safe-area-inset-top)) + 66px);
-        left: 12px;
+        top: calc(max(14px, env(safe-area-inset-top)) + 78px);
+        left: 18px;
         display: flex;
         flex-direction: column;
         gap: 4px;
@@ -291,10 +270,10 @@
         pointer-events: none;
       }
       .feed-item {
-        background: rgba(6, 15, 28, 0.82);
+        background: rgba(24, 34, 48, 0.85);
         border-left: 3px solid var(--cyan);
         padding: 4px 10px;
-        border-radius: 4px;
+        border-radius: 6px;
         font-size: 11px;
         font-weight: 700;
       }
@@ -302,21 +281,22 @@
       /* Bottom Action Controls */
       .controls {
         position: fixed;
-        left: 14px;
-        right: 14px;
-        bottom: max(12px, env(safe-area-inset-bottom));
+        left: 22px;
+        right: 22px;
+        bottom: max(18px, env(safe-area-inset-bottom));
         display: grid;
-        grid-template-columns: 1fr 1.15fr 1.25fr;
-        gap: 12px;
+        grid-template-columns: 1fr 1fr 1.65fr;
+        gap: 18px;
+        align-items: center;
         z-index: 12;
       }
       button.ctrl {
         border: 0;
-        border-radius: 10px;
-        padding: 15px 12px;
-        font-size: 15px;
-        font-weight: 900;
-        letter-spacing: 0.1em;
+        border-radius: 14px;
+        padding: 16px 14px;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
         cursor: pointer;
         touch-action: manipulation;
@@ -326,39 +306,43 @@
         gap: 8px;
       }
       #btn-reload {
-        background: rgba(24, 34, 48, 0.86);
+        background: rgba(39, 51, 66, 0.88);
         color: #f1f5f9;
-        border: 1.5px solid rgba(148, 163, 184, 0.55);
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        border: 1.5px solid rgba(148, 163, 184, 0.45);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
       }
       #btn-shield {
-        background: rgba(15, 42, 66, 0.86);
+        background: rgba(39, 51, 66, 0.88);
+        color: #f1f5f9;
+        border: 1.5px solid rgba(148, 163, 184, 0.45);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      }
+      #btn-shield.active {
+        background: rgba(14, 116, 144, 0.92);
+        border-color: var(--cyan-bright);
         color: #e0f2fe;
-        border: 1.5px solid rgba(56, 189, 248, 0.72);
-        box-shadow: 0 6px 20px rgba(14, 165, 233, 0.25);
       }
       #btn-fire {
-        background: linear-gradient(
-          180deg,
-          rgba(239, 68, 68, 0.92),
-          rgba(153, 27, 27, 0.94)
-        );
+        background: linear-gradient(180deg, #d94646, #b92c2c);
         color: #ffffff;
-        border: 1.5px solid rgba(252, 165, 165, 0.65);
-        box-shadow: 0 8px 26px rgba(220, 38, 38, 0.48);
+        border: 1.5px solid rgba(254, 202, 202, 0.42);
+        box-shadow: 0 10px 26px rgba(185, 44, 44, 0.45);
+      }
+      #btn-fire:active {
+        transform: scale(0.98);
       }
 
-      /* Lobby */
+      /* Lobby Modal */
       #lobby {
         position: fixed;
         inset: 0;
         z-index: 30;
-        display: flex;
+        display: none;
         align-items: center;
         justify-content: center;
         padding: 16px;
-        background: rgba(3, 7, 18, 0.86);
-        backdrop-filter: blur(12px);
+        background: rgba(3, 7, 18, 0.78);
+        backdrop-filter: blur(10px);
       }
       .card {
         width: 100%;
@@ -470,6 +454,7 @@
     </div>
 
     <video id="camera-video" playsinline muted autoplay></video>
+    <canvas id="backdrop-canvas"></canvas>
     <canvas id="ar-canvas"></canvas>
     <div id="hit-flash"></div>
 
@@ -486,7 +471,7 @@
       <div class="hud-frame">
         <div class="row">
           <span>NET:</span>
-          <span id="net-label" class="status-warn">OFFLINE</span>
+          <span id="net-label" class="status-online">ONLINE</span>
           <span class="sep">•</span>
           <span id="hud-room">ROOM LASR</span>
           <span class="sep">•</span>
@@ -499,9 +484,6 @@
           style="margin-top: 5px; font-variant-numeric: tabular-nums"
         >
           <span>HP <strong id="hud-hp">100</strong></span>
-          <span class="hp-bar-wrap" aria-hidden="true">
-            <span id="hp-bar" class="hp-bar-fill"></span>
-          </span>
           <span class="sep">|</span>
           <span>AMMO <strong id="hud-ammo">12/12</strong></span>
           <span class="sep">|</span>
@@ -566,20 +548,17 @@
 
     <div class="controls">
       <button id="btn-reload" class="ctrl" type="button">
-        <span aria-hidden="true">↻</span>
         <span>RELOAD</span>
       </button>
       <button id="btn-shield" class="ctrl" type="button">
-        <span aria-hidden="true">⛨</span>
         <span>SHIELD</span>
       </button>
       <button id="btn-fire" class="ctrl" type="button">
         <span>FIRE</span>
-        <span aria-hidden="true">➔</span>
       </button>
     </div>
 
-    <div id="lobby">
+    <div id="lobby" role="dialog" aria-modal="true" aria-label="Lobby settings">
       <div class="card">
         <h2 style="margin: 0 0 4px">Light Wars AR</h2>
         <p class="muted">
@@ -621,11 +600,11 @@
           </div>
         </div>
         <div>
-          <label for="inp-relay">Relay (optional)</label>
+          <label for="inp-relay">Relay URL (optional)</label>
           <input id="inp-relay" placeholder="wss://host.up.railway.app" />
         </div>
-        <button id="btn-join" class="primary" type="button">
-          Enable Camera &amp; Join Room
+        <button id="btn-apply-lobby" class="primary" type="button">
+          Apply &amp; Resume
         </button>
         <div id="lobby-err" class="err"></div>
       </div>
@@ -708,7 +687,7 @@
           },
         };
 
-        // Optional photorealistic transparent POV sprites (silently falls back to procedural POV)
+        // Optional transparent POV sprites (silently falls back to procedural POV)
         const viewSprites = {};
         for (const [key, spec] of Object.entries(GUNS)) {
           const img = new Image();
@@ -721,6 +700,8 @@
         }
 
         const videoEl = document.getElementById("camera-video");
+        const backdropCanvas = document.getElementById("backdrop-canvas");
+        const backdropCtx = backdropCanvas.getContext("2d");
         const canvas = document.getElementById("ar-canvas");
         const ctx = canvas.getContext("2d");
         const lobbyEl = document.getElementById("lobby");
@@ -729,7 +710,8 @@
         const feedEl = document.getElementById("feed");
         const lockStatusEl = document.getElementById("lock-status");
         const selGunEl = document.getElementById("sel-gun");
-        const hpBarEl = document.getElementById("hp-bar");
+        const reticleEl = document.getElementById("reticle");
+        const shieldBtn = document.getElementById("btn-shield");
 
         const state = {
           id: null,
@@ -751,6 +733,7 @@
           pitch: 0,
           yawOffset: 0,
           isLandscape: true,
+          cameraActive: false,
           lastShotAt: 0,
           kick: 0,
           kickPitch: 0,
@@ -759,8 +742,8 @@
           projectiles: [],
           sparks: [],
           drones: [
-            { id: "d1", yaw: -0.22, pitch: 0.08, z: 3.4, hp: 50 },
-            { id: "d2", yaw: 0.24, pitch: 0.14, z: 4.0, hp: 50 },
+            { id: "d1", yaw: -0.35, pitch: 0.08, z: 3.6, hp: 50 },
+            { id: "d2", yaw: 0.42, pitch: 0.12, z: 4.2, hp: 50 },
           ],
         };
 
@@ -775,35 +758,39 @@
         let tailBuffer = null;
 
         function unlockAudio() {
-          if (!audioCtx) {
-            const AudioContext =
-              window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return null;
-            audioCtx = new AudioContext();
-          }
-          if (audioCtx.state === "suspended") {
-            audioCtx.resume().catch(() => {});
-          }
-          if (!noiseBuffer && audioCtx) {
-            const sr = audioCtx.sampleRate;
-            noiseBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.65), sr);
-            const nd = noiseBuffer.getChannelData(0);
-            for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-
-            tailBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.35), sr);
-            const td = tailBuffer.getChannelData(0);
-            for (let i = 0; i < td.length; i++) {
-              const env = Math.pow(1 - i / td.length, 2.4);
-              td[i] =
-                (Math.random() * 2 - 1) * env * (i % 97 === 0 ? 1.5 : 0.45);
+          try {
+            if (!audioCtx) {
+              const AudioContext =
+                window.AudioContext || window.webkitAudioContext;
+              if (!AudioContext) return null;
+              audioCtx = new AudioContext();
             }
+            if (audioCtx.state === "suspended") {
+              audioCtx.resume().catch(() => {});
+            }
+            if (!noiseBuffer && audioCtx) {
+              const sr = audioCtx.sampleRate;
+              noiseBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.65), sr);
+              const nd = noiseBuffer.getChannelData(0);
+              for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+              tailBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.35), sr);
+              const td = tailBuffer.getChannelData(0);
+              for (let i = 0; i < td.length; i++) {
+                const env = Math.pow(1 - i / td.length, 2.4);
+                td[i] =
+                  (Math.random() * 2 - 1) * env * (i % 97 === 0 ? 1.5 : 0.45);
+              }
+            }
+            return audioCtx;
+          } catch {
+            return null;
           }
-          return audioCtx;
         }
 
         function playRealGunSound(gunKey) {
           const ctxAudio = unlockAudio();
-          if (!ctxAudio) return;
+          if (!ctxAudio || !noiseBuffer) return;
           const now = ctxAudio.currentTime;
 
           const addTail = (gainAmt, cutoff) => {
@@ -906,7 +893,7 @@
 
         function playReloadSound() {
           const ctxAudio = unlockAudio();
-          if (!ctxAudio) return;
+          if (!ctxAudio || !noiseBuffer) return;
           const now = ctxAudio.currentTime;
           [0, 0.22, 0.42].forEach((offset, idx) => {
             const src = ctxAudio.createBufferSource();
@@ -933,6 +920,7 @@
           document.body.classList.toggle("is-portrait", !landscape);
           if (!landscape) {
             state.shield = false;
+            shieldBtn.classList.remove("active");
             drag = null;
           }
         }
@@ -957,6 +945,17 @@
         document
           .getElementById("btn-lock-landscape")
           .addEventListener("click", requestLandscapeLock);
+
+        function resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          for (const c of [backdropCanvas, canvas]) {
+            c.width = innerWidth * dpr;
+            c.height = innerHeight * dpr;
+            c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+        }
+        resize();
+
         addEventListener("resize", () => {
           syncOrientation();
           resize();
@@ -998,14 +997,6 @@
         });
         selGunEl.addEventListener("change", () => setGun(selGunEl.value));
 
-        function resize() {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          canvas.width = innerWidth * dpr;
-          canvas.height = innerHeight * dpr;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-        resize();
-
         function pushFeed(text) {
           const el = document.createElement("div");
           el.className = "feed-item";
@@ -1023,7 +1014,6 @@
             1 + state.peers.size
           }P`;
           document.getElementById("hud-hp").textContent = state.hp;
-          hpBarEl.style.width = `${Math.max(0, Math.min(100, state.hp))}%`;
           document.getElementById("hud-ammo").textContent = state.reloading
             ? "RLD..."
             : `${state.ammo}/${state.maxAmmo}`;
@@ -1062,6 +1052,7 @@
               audio: false,
             });
             videoEl.srcObject = stream;
+            state.cameraActive = true;
           }
 
           if (typeof DeviceOrientationEvent?.requestPermission === "function") {
@@ -1096,7 +1087,12 @@
           }
           const url = resolveWsUrl();
           setNetStatus(false, "Connecting");
-          ws = new WebSocket(url);
+          try {
+            ws = new WebSocket(url);
+          } catch {
+            setNetStatus(false, "Offline");
+            return;
+          }
 
           ws.addEventListener("open", () => {
             setNetStatus(true, "Online");
@@ -1170,8 +1166,12 @@
           });
 
           ws.addEventListener("close", () => {
-            setNetStatus(false, "Reconnecting");
-            reconnectTimer = setTimeout(connectRelay, 2000);
+            setNetStatus(false, "Preview");
+            reconnectTimer = setTimeout(connectRelay, 4000);
+          });
+
+          ws.addEventListener("error", () => {
+            setNetStatus(false, "Preview");
           });
         }
 
@@ -1239,6 +1239,11 @@
           state.kickPitch = Math.min(0.32, state.kickPitch + spec.recoilPitch);
           state.muzzleFlash = 1;
 
+          reticleEl.style.transform = "translate(-50%, -50%) scale(1.18)";
+          setTimeout(() => {
+            reticleEl.style.transform = "translate(-50%, -50%) scale(1)";
+          }, 90);
+
           playRealGunSound(spec.key);
           spawnTracerBurst(spec.key, state.yaw, state.pitch, false);
           updateHud();
@@ -1252,7 +1257,7 @@
               spawnSparks(d.yaw, d.pitch, spec.color);
               if (d.hp <= 0) {
                 d.hp = 50;
-                d.yaw = (Math.random() - 0.5) * 1.6;
+                d.yaw = (Math.random() - 0.5) * 1.4;
                 state.score += 50;
                 pushFeed(`Drone destroyed with ${spec.label} (+50)`);
                 updateHud();
@@ -1295,15 +1300,14 @@
 
         document.getElementById("btn-reload").addEventListener("click", reload);
         document.getElementById("btn-fire").addEventListener("click", fire);
-        const shieldBtn = document.getElementById("btn-shield");
         shieldBtn.addEventListener("pointerdown", () => {
           if (!state.isLandscape) return;
           state.shield = true;
-          shieldBtn.style.outline = "2px solid #7dd3fc";
+          shieldBtn.classList.add("active");
         });
         const releaseShield = () => {
           state.shield = false;
-          shieldBtn.style.outline = "none";
+          shieldBtn.classList.remove("active");
         };
         addEventListener("pointerup", releaseShield);
         addEventListener("pointercancel", releaseShield);
@@ -1312,10 +1316,31 @@
           .getElementById("btn-recenter")
           .addEventListener("click", () => {
             state.yawOffset += (state.yaw * 180) / Math.PI;
+            state.yaw = 0;
+            state.pitch = 0;
             pushFeed("Aim recentered");
           });
         document.getElementById("btn-lobby").addEventListener("click", () => {
           lobbyEl.style.display = "flex";
+        });
+
+        addEventListener("keydown", (e) => {
+          if (lobbyEl.style.display === "flex") return;
+          if (e.code === "Space") {
+            e.preventDefault();
+            fire();
+          } else if (e.key === "r" || e.key === "R") {
+            reload();
+          } else if (e.key === "Shift") {
+            state.shield = true;
+            shieldBtn.classList.add("active");
+          }
+        });
+        addEventListener("keyup", (e) => {
+          if (e.key === "Shift") {
+            state.shield = false;
+            shieldBtn.classList.remove("active");
+          }
         });
 
         addEventListener("pointerdown", (e) => {
@@ -1325,17 +1350,20 @@
         });
         addEventListener("pointermove", (e) => {
           if (!state.isLandscape || !drag) return;
-          state.yaw += (e.clientX - drag.x) * 0.006;
+          state.yaw = Math.max(
+            -1.2,
+            Math.min(1.2, state.yaw + (e.clientX - drag.x) * 0.0045)
+          );
           state.pitch = Math.max(
-            -0.7,
-            Math.min(0.7, state.pitch - (e.clientY - drag.y) * 0.005)
+            -0.55,
+            Math.min(0.55, state.pitch - (e.clientY - drag.y) * 0.004)
           );
           drag = { x: e.clientX, y: e.clientY };
         });
         addEventListener("pointerup", () => (drag = null));
 
         document
-          .getElementById("btn-join")
+          .getElementById("btn-apply-lobby")
           .addEventListener("click", async () => {
             errEl.textContent = "";
             unlockAudio();
@@ -1350,14 +1378,140 @@
             setGun(selGunEl.value, true);
             try {
               await initTracking();
-            } catch (err) {
-              errEl.textContent =
-                err.message || "Camera/gyro unavailable; touch aim enabled.";
+            } catch {
+              // Keep warehouse POV fallback active when camera/gyro is unavailable
             }
-            connectRelay();
+            const relayVal = document.getElementById("inp-relay").value.trim();
+            if (relayVal || location.protocol !== "about:") {
+              connectRelay();
+            }
             lobbyEl.style.display = "none";
             updateHud();
           });
+
+        function drawWarehouseBackdrop() {
+          const w = innerWidth;
+          const h = innerHeight;
+          backdropCtx.clearRect(0, 0, w, h);
+          if (state.cameraActive && videoEl.readyState >= 2) return;
+
+          const px = -state.yaw * 260;
+          const py = state.pitch * 210;
+          const horizonY = h * 0.56 + py;
+
+          // Overcast daylight sky
+          const sky = backdropCtx.createLinearGradient(0, 0, 0, horizonY);
+          sky.addColorStop(0, "#8fa0ad");
+          sky.addColorStop(0.65, "#c5cdd1");
+          sky.addColorStop(1, "#d5dad8");
+          backdropCtx.fillStyle = sky;
+          backdropCtx.fillRect(0, 0, w, horizonY + 12);
+
+          // Concrete courtyard ground
+          const ground = backdropCtx.createLinearGradient(0, horizonY, 0, h);
+          ground.addColorStop(0, "#8e8a82");
+          ground.addColorStop(0.45, "#747068");
+          ground.addColorStop(1, "#53504a");
+          backdropCtx.fillStyle = ground;
+          backdropCtx.fillRect(0, horizonY, w, h - horizonY);
+
+          // Background industrial warehouse buildings
+          backdropCtx.fillStyle = "#9a958b";
+          backdropCtx.fillRect(
+            -360 + px * 0.3,
+            horizonY - h * 0.48,
+            w + 720,
+            h * 0.48
+          );
+
+          // Left warehouse facade with graffiti blocks
+          const leftWallX = w * 0.02 + px * 0.48;
+          backdropCtx.fillStyle = "#a8a296";
+          backdropCtx.fillRect(
+            leftWallX - 340,
+            horizonY - h * 0.62,
+            540,
+            h * 0.64
+          );
+          const graffitiColors = [
+            "#38bdf8",
+            "#f43f5e",
+            "#a855f7",
+            "#fbbf24",
+            "#22c55e",
+          ];
+          for (let i = 0; i < 6; i++) {
+            backdropCtx.fillStyle = graffitiColors[i % graffitiColors.length];
+            backdropCtx.globalAlpha = 0.52;
+            backdropCtx.beginPath();
+            backdropCtx.roundRect(
+              leftWallX - 240 + i * 68,
+              horizonY - 115 - (i % 2) * 28,
+              56,
+              74,
+              12
+            );
+            backdropCtx.fill();
+          }
+          backdropCtx.globalAlpha = 1;
+
+          // Center bay archway
+          const centerBayX = w * 0.46 + px * 0.45;
+          backdropCtx.fillStyle = "#3c3b39";
+          backdropCtx.fillRect(centerBayX - 58, horizonY - 115, 116, 115);
+
+          // Right warehouse opening
+          const rightBayX = w * 0.88 + px * 0.52;
+          backdropCtx.fillStyle = "#8d867b";
+          backdropCtx.fillRect(
+            rightBayX - 80,
+            horizonY - h * 0.64,
+            420,
+            h * 0.66
+          );
+          backdropCtx.fillStyle = "#2b2824";
+          backdropCtx.fillRect(rightBayX + 20, horizonY - 185, 220, 185);
+
+          // Stacked shipping containers
+          const contX = w * 0.58 + px * 0.58;
+          backdropCtx.fillStyle = "#9d5a47";
+          backdropCtx.fillRect(contX, horizonY - 118, 92, 54);
+          backdropCtx.fillStyle = "#5b6d7a";
+          backdropCtx.fillRect(contX + 6, horizonY - 172, 84, 54);
+
+          // Concrete jersey barriers
+          const barriers = [
+            { x: -420, y: 18, w: 220, h: 72 },
+            { x: -165, y: -22, w: 120, h: 36 },
+            { x: 35, y: -14, w: 110, h: 30 },
+            { x: 370, y: 24, w: 230, h: 76 },
+          ];
+          for (const b of barriers) {
+            const bx = w * 0.5 + b.x + px * 0.85;
+            const by = horizonY + b.y;
+            backdropCtx.fillStyle = "#a29d93";
+            backdropCtx.beginPath();
+            backdropCtx.moveTo(bx - b.w * 0.5, by + b.h);
+            backdropCtx.lineTo(bx - b.w * 0.38, by);
+            backdropCtx.lineTo(bx + b.w * 0.38, by);
+            backdropCtx.lineTo(bx + b.w * 0.5, by + b.h);
+            backdropCtx.closePath();
+            backdropCtx.fill();
+            backdropCtx.strokeStyle = "rgba(30, 41, 59, 0.35)";
+            backdropCtx.lineWidth = 2;
+            backdropCtx.stroke();
+          }
+
+          // Subtle cracked pavement lines
+          backdropCtx.strokeStyle = "rgba(30, 41, 59, 0.24)";
+          backdropCtx.lineWidth = 1.4;
+          for (let i = -5; i <= 5; i++) {
+            backdropCtx.beginPath();
+            backdropCtx.moveTo(w * 0.5 + i * 70 + px * 0.5, horizonY + 8);
+            backdropCtx.lineTo(w * 0.5 + i * 240 + px * 1.25, h);
+            backdropCtx.stroke();
+          }
+        }
 
         function project3D(yawRel, pitchRel, z, cx, cy) {
           const fov = Math.min(innerWidth, innerHeight) * 0.92;
@@ -1371,11 +1525,10 @@
 
         function drawFirstPersonGun(cx, cy, now) {
           const spec = GUNS[state.gun] || GUNS.rifle;
-          const swayX = Math.cos(now * 0.004) * 5;
-          const swayY = Math.abs(Math.sin(now * 0.008)) * 4;
+          const swayX = Math.cos(now * 0.004) * 4;
+          const swayY = Math.abs(Math.sin(now * 0.008)) * 3;
           const reloadDrop = state.reloading ? 78 : 0;
 
-          // Holographic Shield Dome (when SHIELD is held)
           if (state.shield) {
             ctx.save();
             const grad = ctx.createRadialGradient(
@@ -1394,10 +1547,9 @@
             ctx.restore();
           }
 
-          const baseX = innerWidth * 0.7 + swayX;
+          const baseX = innerWidth * 0.72 + swayX;
           const baseY = innerHeight * 0.98 + swayY + state.kick + reloadDrop;
 
-          // If user placed a transparent PNG/WebP sprite in assets/, use it
           const sprite = viewSprites[spec.key];
           if (sprite && sprite.loaded) {
             ctx.save();
@@ -1417,110 +1569,130 @@
             return;
           }
 
-          // Procedural POV Rifle + Gloved Hands (matches reference framing & cyan accents)
           ctx.save();
           ctx.translate(baseX, baseY);
           ctx.rotate(-0.14 - state.kickPitch);
 
           // Left support forearm & tan tactical glove
           ctx.save();
-          ctx.fillStyle = "#c99e7e";
+          const armGrad = ctx.createLinearGradient(-470, 260, -180, -30);
+          armGrad.addColorStop(0, "#d2a888");
+          armGrad.addColorStop(1, "#b88c6c");
+          ctx.fillStyle = armGrad;
           ctx.beginPath();
-          ctx.moveTo(-430, 120);
-          ctx.lineTo(-240, -52);
-          ctx.lineTo(-175, -18);
-          ctx.lineTo(-320, 140);
+          ctx.moveTo(-490, 275);
+          ctx.lineTo(-240, -16);
+          ctx.lineTo(-165, 38);
+          ctx.lineTo(-330, 285);
           ctx.closePath();
           ctx.fill();
 
-          ctx.fillStyle = "#7c5d42";
+          ctx.fillStyle = "#8a6b4e";
           ctx.beginPath();
-          ctx.roundRect(-242, -96, 86, 62, 12);
+          ctx.roundRect(-252, -78, 108, 114, 18);
           ctx.fill();
-          ctx.fillStyle = "#1e293b";
-          ctx.fillRect(-224, -84, 52, 18);
+          ctx.fillStyle = "#20252d";
+          ctx.fillRect(-258, -14, 96, 22);
+          ctx.fillStyle = "#9c7c5c";
+          ctx.beginPath();
+          ctx.roundRect(-182, -118, 56, 86, 16);
+          ctx.fill();
           ctx.restore();
 
-          // Buffer tube & stock
-          ctx.fillStyle = "#14181f";
-          ctx.fillRect(68, -118, 220, 44);
-          ctx.fillStyle = "#262d38";
-          ctx.fillRect(140, -124, 155, 62);
-
-          // Barrel & quad rail shroud
-          const barrelLen =
-            spec.key === "scatter" ? 235 : spec.key === "carbine" ? 175 : 225;
-          ctx.fillStyle = "#181d26";
-          ctx.strokeStyle = "#475569";
+          // Buffer tube & adjustable stock
+          ctx.fillStyle = "#181d24";
+          ctx.fillRect(68, -120, 240, 48);
+          ctx.fillStyle = "#252b34";
+          ctx.strokeStyle = "#4b5563";
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.roundRect(-barrelLen, -148, barrelLen + 14, 56, 6);
+          ctx.roundRect(148, -128, 220, 96, 10);
           ctx.fill();
           ctx.stroke();
 
-          // Rail vents
-          ctx.fillStyle = "#090d13";
-          for (let x = -barrelLen + 18; x < -78; x += 18) {
-            ctx.fillRect(x, -138, 10, 10);
-            ctx.fillRect(x, -114, 10, 10);
+          // Barrel & quad-rail handguard
+          const barrelLen =
+            spec.key === "scatter" ? 250 : spec.key === "carbine" ? 190 : 240;
+          ctx.fillStyle = "#171c22";
+          ctx.strokeStyle = "#525d6b";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-barrelLen, -150, barrelLen + 18, 62, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          // Flash hider & rail vents
+          ctx.fillStyle = "#0b0e13";
+          ctx.fillRect(-barrelLen - 22, -142, 24, 44);
+          for (let x = -barrelLen + 20; x < -84; x += 20) {
+            ctx.fillRect(x, -138, 11, 12);
+            ctx.fillRect(x, -112, 11, 12);
           }
 
           // Receiver body
-          ctx.fillStyle = "#1f2632";
+          ctx.fillStyle = "#1d232c";
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.roundRect(-84, -158, 168, 78, 8);
+          ctx.roundRect(-84, -162, 174, 86, 8);
           ctx.fill();
-
-          // Cyan sci-fi trim strips (inspired by second reference image)
-          ctx.strokeStyle = spec.color;
-          ctx.shadowColor = spec.color;
-          ctx.shadowBlur = 10;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(-76, -152);
-          ctx.lineTo(54, -152);
-          ctx.moveTo(-60, -108);
-          ctx.lineTo(38, -108);
           ctx.stroke();
-          ctx.shadowBlur = 0;
 
-          // Magazine
-          ctx.fillStyle = "#11161f";
+          // Subtle weapon accent strip
+          ctx.strokeStyle = spec.color;
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.moveTo(-42, -82);
-          ctx.lineTo(14, -82);
-          ctx.lineTo(32, 85);
-          ctx.lineTo(-34, 85);
+          ctx.moveTo(-72, -154);
+          ctx.lineTo(48, -154);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          // Curved magazine
+          ctx.fillStyle = "#141820";
+          ctx.strokeStyle = "#334155";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-44, -78);
+          ctx.lineTo(14, -78);
+          ctx.lineTo(38, 116);
+          ctx.lineTo(-30, 116);
           ctx.closePath();
           ctx.fill();
+          ctx.stroke();
 
-          // Holographic sight
-          ctx.fillStyle = "#0f172a";
+          // Holographic EOTech-style sight + backup iron sight
+          ctx.fillStyle = "#1e242d";
+          ctx.fillRect(36, -182, 46, 22);
+          ctx.fillStyle = "#12161d";
           ctx.strokeStyle = "#64748b";
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.roundRect(-52, -228, 86, 68, 8);
+          ctx.roundRect(-54, -242, 92, 82, 9);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
-          ctx.fillRect(-44, -220, 62, 46);
-          ctx.strokeStyle = "#fbbf24";
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(-36, -214, 24, 10);
+          ctx.fillStyle = "rgba(148, 163, 184, 0.22)";
+          ctx.fillRect(-44, -232, 66, 56);
+          ctx.fillStyle = "#eab308";
+          ctx.fillRect(10, -175, 18, 9);
 
-          // Right firing hand (tan tactical glove)
-          ctx.fillStyle = "#7c5d42";
+          // Right firing glove & fingers on grip
+          ctx.fillStyle = "#8a6b4e";
           ctx.beginPath();
-          ctx.roundRect(-8, -74, 96, 148, 18);
+          ctx.roundRect(-4, -68, 112, 195, 22);
           ctx.fill();
-          ctx.fillStyle = "#5c432e";
-          ctx.fillRect(-4, -36, 78, 12);
-          ctx.fillRect(-4, -14, 78, 12);
-          ctx.fillRect(-4, 8, 78, 12);
+          ctx.fillStyle = "#b88c6c";
+          for (let i = 0; i < 3; i++) {
+            ctx.beginPath();
+            ctx.roundRect(-14, -24 + i * 24, 48, 19, 9);
+            ctx.fill();
+          }
+          ctx.fillStyle = "#1e252d";
+          ctx.fillRect(28, -56, 86, 24);
 
           // Muzzle flash
           if (state.muzzleFlash > 0.04) {
-            const muzzleX = -barrelLen - 8;
+            const muzzleX = -barrelLen - 24;
             const muzzleY = -120;
             ctx.save();
             ctx.translate(muzzleX, muzzleY);
@@ -1585,6 +1757,7 @@
         }
 
         function loop(now) {
+          drawWarehouseBackdrop();
           ctx.clearRect(0, 0, innerWidth, innerHeight);
           const cx = innerWidth / 2;
           const cy = innerHeight / 2;
@@ -1610,7 +1783,7 @@
             const label = `DRONE [${d.hp}/50]`;
             ctx.font = "800 11px Inter, sans-serif";
             const tw = ctx.measureText(label).width + 14;
-            ctx.fillStyle = "rgba(9, 20, 34, 0.84)";
+            ctx.fillStyle = "rgba(24, 34, 48, 0.86)";
             ctx.fillRect(p.x - tw / 2, p.y - r - 26, tw, 18);
             ctx.strokeStyle = "rgba(125, 211, 252, 0.65)";
             ctx.strokeRect(p.x - tw / 2, p.y - r - 26, tw, 18);
